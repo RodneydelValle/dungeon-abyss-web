@@ -1,0 +1,267 @@
+// Creador de personaje: vista 3D que gira con el mouse y panel para elegir cuerpo, piel, ojos, pelo, ropa y armas.
+// Cada cambio se ve al instante en el personaje. Las prendas que todavía no tienes se pueden PROBAR (se ven puestas),
+// pero al terminar vuelves con lo que tienes: todos llegan a la isla con harapos (regla del juego).
+// Uso: const c = await crearCreador(contenedor, { tiene }); c.abrir(codigo, { alListo(codigo) {}, alCancelar() {} });
+import * as THREE from 'three';
+import { crearAvatar } from './avatar.js';
+import { precargarHumanos } from './personaje_modular.js';
+import { armaPorId, PUNOS } from '../datos/recetas.js';
+import {
+  CUERPOS, PIELES, OJOS, PEINADOS, COLORES_PELO, BARBAS, CEJAS, ROSTROS, TRAJES, RANURAS, PRENDAS, ORIGEN_TEXTO, ROPA_INICIAL,
+  decodificar, codificar, limpiar,
+} from '../datos/apariencia.js';
+
+const ARMAS_PROBADOR = [
+  { id: 'punos', nombre: 'Puños' }, { id: 'garrote', nombre: 'Garrote de raíz' }, { id: 'daga', nombre: 'Daga de colmillo' },
+  { id: 'espada_madera', nombre: 'Espada de madera' }, { id: 'arco_corto', nombre: 'Arco corto' }, { id: 'baston_aprendiz', nombre: 'Bastón de aprendiz' },
+];
+const PESTANAS = [
+  { id: 'cuerpo', nombre: 'Cuerpo' }, { id: 'cara', nombre: 'Cara' }, { id: 'pelo', nombre: 'Pelo' },
+  { id: 'ropa', nombre: 'Ropa' }, { id: 'armas', nombre: 'Armas' },
+];
+
+const CSS = `
+#creador { position: fixed; inset: 0; z-index: 8; display: flex; background: radial-gradient(ellipse at 32% 55%, #3a2c22 0%, #17110e 58%, #0b0908 100%); color: var(--tinta, #efe3cc); font-family: 'Segoe UI', system-ui, sans-serif; }
+#creador.oculto { display: none; }
+#creador .vista { position: relative; flex: 1 1 55%; min-width: 0; cursor: grab; }
+#creador .vista:active { cursor: grabbing; }
+#creador .vista canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#creador .vista .ayuda { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 13px; color: #a99c86; pointer-events: none; }
+#creador .vista .poses { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+#creador .vista .poses button { font-size: 13px; padding: 6px 14px; opacity: 0.75; }
+#creador .vista .poses button.activo { opacity: 1; box-shadow: 0 0 10px rgba(255,210,120,0.45); }
+#creador .vista .probando { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); max-width: 90%; font-size: 13px; padding: 7px 14px; border-radius: 8px; background: rgba(60,40,10,0.85); border: 1px solid rgba(233,182,92,0.5); color: #ffe2a8; text-align: center; }
+#creador .vista .probando:empty { display: none; }
+#creador .lado { flex: 0 0 min(470px, 46vw); display: flex; flex-direction: column; background: rgba(14,11,10,0.9); border-left: 1px solid rgba(233,182,92,0.3); }
+#creador .cabeza { padding: 18px 22px 0; }
+#creador .cabeza h2 { margin: 0; font-family: 'Palatino Linotype', Georgia, serif; font-weight: normal; font-size: 26px; color: #ffd98a; letter-spacing: 0.06em; }
+#creador .cabeza p { margin: 2px 0 12px; font-size: 12.5px; color: #a99c86; }
+#creador .pestanas { display: flex; gap: 4px; padding: 0 22px; border-bottom: 1px solid rgba(233,182,92,0.25); }
+#creador .pestanas button { font-size: 14px; padding: 8px 12px; border-radius: 8px 8px 0 0; border-bottom: none; background: transparent; opacity: 0.6; }
+#creador .pestanas button.activo { opacity: 1; background: linear-gradient(#3a2a18, #22180e); }
+#creador .cuerpo-panel { flex: 1; overflow-y: auto; padding: 14px 22px 18px; }
+#creador .grupo { margin-bottom: 16px; }
+#creador .grupo h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #cdb89a; }
+#creador .grupo h3 small { text-transform: none; letter-spacing: 0; font-weight: normal; color: #9d917c; margin-left: 6px; }
+#creador .muestras { display: flex; flex-wrap: wrap; gap: 9px; }
+#creador .muestra { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 2px solid rgba(0,0,0,0.5); box-shadow: inset 0 -4px 8px rgba(0,0,0,0.25); }
+#creador .muestra.activo { outline: 3px solid #ffd98a; outline-offset: 2px; }
+#creador .fichas { display: flex; flex-wrap: wrap; gap: 7px; }
+#creador .ficha { font-size: 13.5px; padding: 7px 12px; opacity: 0.7; text-align: left; line-height: 1.25; }
+#creador .ficha.activo { opacity: 1; box-shadow: 0 0 10px rgba(255,210,120,0.45); }
+#creador .ficha small { display: block; font-size: 11px; color: #b8a88e; letter-spacing: 0; }
+#creador .ficha.ajena small { color: #e8b86a; }
+#creador .nombre-sel { font-size: 12.5px; color: #e9dcc4; margin-top: 6px; min-height: 16px; }
+#creador .pie { display: flex; gap: 8px; align-items: center; padding: 12px 22px 16px; border-top: 1px solid rgba(233,182,92,0.25); }
+#creador .pie .espacio { flex: 1; }
+#creador .pie button { font-size: 15px; padding: 10px 18px; }
+#creador .pie .principal { font-size: 16px; padding: 10px 26px; }
+@media (max-width: 860px) { #creador { flex-direction: column; } #creador .vista { flex: 0 0 46vh; } #creador .lado { flex: 1; } }
+`;
+
+function el(tag, clase, html) { const e = document.createElement(tag); if (clase) e.className = clase; if (html != null) e.innerHTML = html; return e; }
+
+export async function crearCreador(padre = document.body, { tiene = (id) => PRENDAS[id]?.origen === 'inicio' } = {}) {
+  if (!document.getElementById('estilo-creador')) { const s = el('style'); s.id = 'estilo-creador'; s.textContent = CSS; document.head.appendChild(s); }
+  const raiz = el('div', 'oculto'); raiz.id = 'creador';
+  raiz.innerHTML = `
+    <div class="vista"><canvas></canvas>
+      <div class="poses"><button data-pose="quieto" class="activo">Quieto</button><button data-pose="caminar">Caminar</button><button data-pose="correr">Correr</button><button data-pose="atacar">Atacar</button></div>
+      <div class="probando"></div>
+      <div class="ayuda">Arrastra para girar · rueda para acercar</div>
+    </div>
+    <div class="lado">
+      <div class="cabeza"><h2>Tu personaje</h2><p>Solo cambia cómo te ves: no hay clases y la apariencia no da stats.</p></div>
+      <div class="pestanas">${PESTANAS.map((p) => `<button data-p="${p.id}">${p.nombre}</button>`).join('')}</div>
+      <div class="cuerpo-panel"></div>
+      <div class="pie"><button class="azar">🎲 Al azar</button><span class="espacio"></span><button class="cancelar">Cancelar</button><button class="principal listo">Listo</button></div>
+    </div>`;
+  padre.appendChild(raiz);
+  const $ = (s) => raiz.querySelector(s);
+  const panel = $('.cuerpo-panel');
+
+  // ---------- escena de la vista ----------
+  const lienzo = $('.vista canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setClearColor(0x000000, 0);
+  const escena = new THREE.Scene();
+  const camara = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
+  escena.add(new THREE.HemisphereLight(0xfff0dc, 0x3a2a30, 1.5));
+  const sol = new THREE.DirectionalLight(0xfff4e0, 2.3); sol.position.set(1.8, 3.5, 2.6); escena.add(sol);
+  const contra = new THREE.DirectionalLight(0x9fc4ff, 1.4); contra.position.set(-2.5, 2.2, -2.5); escena.add(contra);
+  const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.06, 40), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }));
+  disco.position.y = -0.03; escena.add(disco);
+  const anillo = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.012, 6, 60), new THREE.MeshBasicMaterial({ color: 0xe9b65c }));
+  anillo.rotation.x = Math.PI / 2; anillo.position.y = 0.002; escena.add(anillo);
+
+  await precargarHumanos();
+  let av = await crearAvatar(escena, 'qh', {});
+  av.colocar(new THREE.Vector3(0, 0, 0), 0);
+  av.reproducir('Unarmed_Idle');
+
+  // Cámara: gira alrededor del personaje; en Cara y Pelo se acerca a la cabeza.
+  const cam = { giro: 0.35, dist: 3.4, alto: 0.95, meta: { dist: 3.4, alto: 0.95 } };
+  function encuadre(cerca) { cam.meta = cerca ? { dist: 1.15, alto: 1.55 } : { dist: 3.4, alto: 0.95 }; }
+  let arrastre = null;
+  lienzo.addEventListener('pointerdown', (e) => { arrastre = { x: e.clientX, g: cam.giro }; lienzo.setPointerCapture(e.pointerId); });
+  lienzo.addEventListener('pointermove', (e) => { if (arrastre) cam.giro = arrastre.g - (e.clientX - arrastre.x) * 0.01; });
+  lienzo.addEventListener('pointerup', () => { arrastre = null; });
+  lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.meta.dist = Math.max(0.9, Math.min(4.5, cam.meta.dist * (e.deltaY > 0 ? 1.1 : 0.9))); cam.meta.alto = cam.meta.dist < 1.6 ? 1.55 : 0.95; }, { passive: false });
+  function tam() {
+    const r = lienzo.parentElement.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    renderer.setSize(r.width, r.height, false);
+    camara.aspect = r.width / r.height; camara.updateProjectionMatrix();
+  }
+  new ResizeObserver(tam).observe(lienzo.parentElement);
+
+  // ---------- estado ----------
+  let ap = decodificar('qh'), pestana = 'cuerpo', pose = 'quieto', arma = 'punos', abierto = false, cb = {};
+  let tAtaque = 0, cambiando = Promise.resolve(), congelado = false;
+  const ajenas = () => Object.values(ap.ropa).filter((id) => id && !tiene(id));
+
+  function animar() {
+    const armado = arma !== 'punos';
+    if (pose === 'caminar') av.reproducir('Walking_A', { velocidad: 1.25 });
+    else if (pose === 'correr') av.reproducir('Running_A', { velocidad: 1.05 });
+    else if (pose === 'atacar') {
+      const datos = (armaPorId(arma) || PUNOS).arma;
+      const nombre = [].concat(datos.anim)[0];
+      av.reproducir(nombre, { una: true, fundido: 0.1 });
+      tAtaque = av.duracion(nombre) + 0.35;
+    } else av.reproducir(armado ? 'Idle' : 'Unarmed_Idle', { fundido: 0.25 });
+  }
+
+  // Aplica la apariencia al personaje (en orden: si se hacen clics seguidos, cada cambio espera al anterior).
+  function aplicar() {
+    const copia = JSON.parse(JSON.stringify(ap));
+    cambiando = cambiando.then(() => av.cambiarApariencia(copia)).then(() => { av.equipar(arma); }).catch((e) => console.warn(e));
+    const p = ajenas();
+    $('.probando').textContent = p.length
+      ? `Probando: ${p.map((id) => PRENDAS[id].nombre.toLowerCase()).join(', ')}. ${p.length > 1 ? 'Se consiguen' : 'Se consigue'} más adelante; llegas con lo que tienes.`
+      : '';
+    pintar();
+  }
+
+  // ---------- panel ----------
+  const muestras = (lista, actual, colorDe, alElegir) => {
+    const g = el('div', 'muestras');
+    lista.forEach((x, i) => {
+      const b = el('button', `muestra${i === actual ? ' activo' : ''}`);
+      b.style.background = colorDe(x); b.title = x.nombre;
+      b.onclick = () => alElegir(i);
+      g.appendChild(b);
+    });
+    return g;
+  };
+  const fichas = (lista, esActivo, alElegir, extra) => {
+    const g = el('div', 'fichas');
+    for (const x of lista) {
+      const b = el('button', `ficha${esActivo(x) ? ' activo' : ''}${extra?.(x)?.clase ? ' ' + extra(x).clase : ''}`, `${x.nombre}${extra?.(x)?.nota ? `<small>${extra(x).nota}</small>` : ''}`);
+      b.onclick = () => alElegir(x);
+      g.appendChild(b);
+    }
+    return g;
+  };
+  const grupo = (titulo, ...hijos) => { const g = el('div', 'grupo'); g.appendChild(el('h3', null, titulo)); hijos.forEach((h) => h && g.appendChild(h)); return g; };
+  const nombreSel = (t) => el('div', 'nombre-sel', t);
+
+  function pintar() {
+    raiz.querySelectorAll('.pestanas button').forEach((b) => b.classList.toggle('activo', b.dataset.p === pestana));
+    raiz.querySelectorAll('.poses button').forEach((b) => b.classList.toggle('activo', b.dataset.pose === pose));
+    panel.innerHTML = '';
+    const pon = (cambio) => { Object.assign(ap, cambio); ap = limpiar(ap); aplicar(); };
+    if (pestana === 'cuerpo') {
+      // Al cambiar de cuerpo, las cejas pasan a las de ese cuerpo (se pueden cambiar en Cara).
+      panel.appendChild(grupo('Cuerpo', fichas(Object.entries(CUERPOS).map(([id, c]) => ({ id, nombre: c.nombre })), (x) => x.id === ap.sexo, (x) => pon({ sexo: x.id, cejas: x.id === ap.sexo ? ap.cejas : (x.id === 'm' ? 1 : 0) }))));
+      panel.appendChild(grupo('Color de piel', muestras(PIELES, ap.piel, (x) => x.muestra, (i) => pon({ piel: i })), nombreSel(PIELES[ap.piel].nombre)));
+    } else if (pestana === 'cara') {
+      panel.appendChild(grupo('Rostro', fichas(ROSTROS.map((r, i) => ({ ...r, i })), (x) => x.i === ap.rostro, (x) => pon({ rostro: x.i }))));
+      panel.appendChild(grupo('Cejas', fichas(CEJAS.map((c, i) => ({ ...c, i })), (x) => x.i === ap.cejas, (x) => pon({ cejas: x.i }))));
+      panel.appendChild(grupo('Color de ojos <small>(brillan con su color)</small>', muestras(OJOS, ap.ojos, (x) => `radial-gradient(circle at 50% 50%, #111 0 22%, ${x.color} 24% 62%, #f3ece2 64%)`, (i) => pon({ ojos: i })), nombreSel(OJOS[ap.ojos].nombre)));
+      panel.appendChild(grupo('Barba', fichas(BARBAS.map((b, i) => ({ ...b, i })), (x) => x.i === ap.barba, (x) => pon({ barba: x.i }))));
+      panel.appendChild(grupo('Piel', muestras(PIELES, ap.piel, (x) => x.muestra, (i) => pon({ piel: i })), nombreSel(PIELES[ap.piel].nombre)));
+    } else if (pestana === 'pelo') {
+      // En pantalla: primero los de tu cuerpo, después el resto y «Calvo» al final (el número de cada uno no cambia).
+      const conPelo = (p) => p.archivo || p.receta;
+      const orden = PEINADOS.map((p, i) => ({ ...p, i })).sort((a, b) => (!conPelo(a) - !conPelo(b)) || (!(a.para || '').includes(ap.sexo) - !(b.para || '').includes(ap.sexo)) || a.i - b.i);
+      panel.appendChild(grupo('Peinado', fichas(orden, (x) => x.i === ap.peinado, (x) => pon({ peinado: x.i }))));
+      panel.appendChild(grupo('Color de pelo <small>(también cejas y barba)</small>', muestras(COLORES_PELO, ap.colorPelo, (x) => x.color, (i) => pon({ colorPelo: i })), nombreSel(COLORES_PELO[ap.colorPelo].nombre)));
+    } else if (pestana === 'ropa') {
+      for (const r of RANURAS) {
+        const opciones = [{ id: null, nombre: 'Nada' }, ...Object.entries(PRENDAS).filter(([, p]) => p.ranura === r.id).map(([id, p]) => ({ id, ...p }))];
+        panel.appendChild(grupo(r.nombre, fichas(opciones, (x) => (ap.ropa[r.id] || null) === x.id, (x) => { const ropa = { ...ap.ropa }; if (x.id) ropa[r.id] = x.id; else delete ropa[r.id]; pon({ ropa }); },
+          (x) => (x.id ? (tiene(x.id) ? { nota: 'La tienes' } : { clase: 'ajena', nota: `Probar · ${ORIGEN_TEXTO[x.origen]}` }) : null))));
+      }
+      for (const [id, t] of Object.entries(TRAJES)) {
+        panel.appendChild(grupo(`Color: ${t.nombre.toLowerCase()}`, fichas(t.variantes.map((n, i) => ({ nombre: n, i })), (x) => x.i === ap.variantes[id], (x) => pon({ variantes: { ...ap.variantes, [id]: x.i } }))));
+      }
+    } else if (pestana === 'armas') {
+      panel.appendChild(grupo('Probar un arma en la mano <small>(las armas se compran o fabrican en el juego)</small>',
+        fichas(ARMAS_PROBADOR, (x) => x.id === arma, (x) => { arma = x.id; av.equipar(arma); pose = 'atacar'; animar(); pintar(); })));
+      panel.appendChild(grupo('Antorcha', fichas([{ id: 1, nombre: 'Con antorcha' }, { id: 0, nombre: 'Sin antorcha' }], (x) => !!x.id === !!av.tea.visible, (x) => { av.antorcha(!!x.id); pintar(); })));
+    }
+  }
+  raiz.querySelectorAll('.pestanas button').forEach((b) => { b.onclick = () => { pestana = b.dataset.p; encuadre(pestana === 'cara' || pestana === 'pelo'); pintar(); }; });
+  raiz.querySelectorAll('.poses button').forEach((b) => { b.onclick = () => { pose = b.dataset.pose; animar(); pintar(); }; });
+  const azar = (n) => Math.floor(Math.random() * n);
+  $('.azar').onclick = () => {
+    const sexo = Math.random() < 0.5 ? 'h' : 'm';
+    // Peinados para ese cuerpo según `para` (datos/apariencia.js); la mujer a veces sale con uno corto de hombre.
+    const peinados = PEINADOS.map((p, i) => ({ p, i })).filter(({ p }) => (p.para || 'hm').includes(sexo) || (sexo === 'm' && Math.random() < 0.15 && p.archivo)).map(({ i }) => i);
+    ap = limpiar({ ...ap, sexo, piel: azar(PIELES.length - 1), ojos: azar(OJOS.length - 2), peinado: peinados[azar(peinados.length)], colorPelo: azar(6), barba: sexo === 'h' && Math.random() < 0.4 ? 1 : 0,
+      rostro: azar(ROSTROS.length), cejas: Math.random() < 0.8 ? (sexo === 'm' ? 1 : 0) : azar(CEJAS.length), variantes: { campesino: azar(3), explorador: azar(3) } });
+    aplicar();
+  };
+  // Al terminar: lo que se estaba probando y no tienes vuelve a la prenda de partida de esa ranura.
+  function final() {
+    const ropa = {};
+    for (const r of RANURAS) { const id = ap.ropa[r.id]; if (id && tiene(id)) ropa[r.id] = id; else if (id && ROPA_INICIAL[r.id] && tiene(ROPA_INICIAL[r.id])) ropa[r.id] = ROPA_INICIAL[r.id]; }
+    return codificar(limpiar({ ...ap, ropa }));
+  }
+  $('.listo').onclick = () => { const c = final(); cerrar(); cb.alListo?.(c); };
+  $('.cancelar').onclick = () => { cerrar(); cb.alCancelar?.(); };
+
+  // ---------- bucle (solo mientras está abierto) ----------
+  const reloj = new THREE.Timer();
+  function cuadro() {
+    reloj.update();
+    const dt = Math.min(0.05, reloj.getDelta());
+    if (tAtaque > 0 && (tAtaque -= dt) <= 0) { if (pose === 'atacar') animar(); }
+    av.actualizar(dt);
+    cam.dist += (cam.meta.dist - cam.dist) * Math.min(1, dt * 6);
+    cam.alto += (cam.meta.alto - cam.alto) * Math.min(1, dt * 6);
+    if (!arrastre && !congelado) cam.giro += dt * 0.12;
+    camara.position.set(Math.sin(cam.giro) * cam.dist, cam.alto + 0.12, Math.cos(cam.giro) * cam.dist);
+    camara.lookAt(0, cam.alto, 0);
+    renderer.render(escena, camara);
+  }
+
+  async function abrir(codigo, callbacks = {}) {
+    cb = callbacks; ap = decodificar(codigo); arma = 'punos'; pose = 'quieto'; pestana = 'cuerpo';
+    raiz.classList.remove('oculto'); abierto = true;
+    tam(); encuadre(false);
+    av.equipar('punos'); av.antorcha(false);
+    aplicar(); animar();
+    renderer.setAnimationLoop(cuadro);
+    await cambiando;
+  }
+  function cerrar() { raiz.classList.add('oculto'); abierto = false; renderer.setAnimationLoop(null); }
+
+  return {
+    abrir, cerrar, raiz,
+    get abierto() { return abierto; },
+    get avatar() { return av; }, camara: (giro, dist, alto) => { cam.giro = giro; cam.meta = { dist, alto }; cam.dist = dist; cam.alto = alto; },
+    get apariencia() { return ap; },
+    elegir: (cambio) => { Object.assign(ap, cambio); ap = limpiar(ap); aplicar(); return cambiando; },   // para pruebas
+    pestana: (p) => { pestana = p; encuadre(p === 'cara' || p === 'pelo'); pintar(); },
+    pose: (p, a) => { if (a) { arma = a; av.equipar(a); } pose = p; animar(); pintar(); },
+    listo: () => $('.listo').click(),
+    esperar: () => cambiando,
+    congelar: (si) => { congelado = si; },
+  };
+}

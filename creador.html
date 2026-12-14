@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dungeon Abyss · Tu personaje</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --oro: #e9b65c; --oro2: #ffd98a; --tinta: #efe3cc; }
+  html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: var(--tinta); user-select: none; }
+  button { font: inherit; font-size: 17px; padding: 12px 30px; border-radius: 8px; border: 1px solid var(--oro); background: linear-gradient(#3a2a18, #22180e); color: var(--oro2); cursor: pointer; letter-spacing: 0.05em; }
+  button:hover:not(:disabled) { filter: brightness(1.3); }
+  #aviso { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: 18px; color: #cdb89a; }
+  #guardado { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 20; padding: 8px 16px; border-radius: 8px; background: rgba(20,40,20,0.9); border: 1px solid #7ab86a; color: #d9f5c8; font-size: 14px; display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="aviso">Cargando personajes…</div>
+<div id="guardado"></div>
+<script type="module">
+// Probador suelto: el mismo creador de la pantalla de inicio, sin entrar al juego. Lo que elijas queda en el perfil
+// de este navegador (el juego lo usa al desembarcar). ?prueba=1 expone window.__creador para las pruebas.
+import { crearCreador } from './src/creador.js';
+const perfil = JSON.parse(localStorage.getItem('mazmorra_perfil') || '{}');
+const c = await crearCreador(document.body);
+document.getElementById('aviso').remove();
+const abrir = () => c.abrir(perfil.personaje || 'qh', {
+  alListo(codigo) {
+    perfil.personaje = codigo;
+    localStorage.setItem('mazmorra_perfil', JSON.stringify(perfil));
+    const g = document.getElementById('guardado');
+    g.textContent = 'Guardado: el juego te mostrará así al desembarcar.'; g.style.display = 'block';
+    setTimeout(() => { g.style.display = 'none'; abrir(); }, 1600);
+  },
+  alCancelar() { abrir(); },
+});
+await abrir();
+if (new URLSearchParams(location.search).has('prueba')) window.__creador = c;
+window.__listo = true;
+</script>
+</body>
+</html>

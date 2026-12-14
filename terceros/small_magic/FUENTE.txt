@@ -1,0 +1,16 @@
+Small Magic, de Patch (patch.gg/games/blendi/small-magic)
+Repositorio: https://git.patch.gg/blendi/small-magic.git
+Versión: v2.2.1, commit 5a8fc4bbdfa75313a2bbb36ab4ffc66a2df4c1a7 (2026-11-27), la última publicada con licencia MIT.
+Desde la v2.3.0 el juego usa la licencia de Patch (no se puede sacar de Patch): de esas versiones no se copia nada.
+
+Archivos copiados sin tocar: grass.js (pasto y flores), air.js (viento, luz y mapas del suelo) y noise.js (ruido).
+Licencia: MIT, Copyright (c) 2026 Patch (LICENSE, en esta carpeta).
+
+Uso en el juego: src/pasto.js es una adaptación de grass.js y de partes de air.js (se quitó lo de los hechizos,
+el fuego, la escarcha, las sombras y las luces; las coordenadas son las de la isla).
+Descargado el 2026-12-13.
+
+Árboles (agregado el 2026-12-13): paint.js (pinceladas y materiales pintados), shape.js (troncos y ramas) y
+meadow_world.js (= src/meadow/world.js: cómo se arma cada árbol), copiados sin tocar de la misma v2.2.1.
+Uso en el juego: src/arboles.js adapta de ahí las pinceladas de hojas, la corteza a planos y el armado de los árboles
+(con la luz y las sombras de three, versión cercana y lejana, y las especies de datos/pisos/piso2.js).

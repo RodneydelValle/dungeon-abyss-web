@@ -1,0 +1,7 @@
+Lobo — «Wolf» de Quaternius, del «Animated Animal Pack» — CC0 1.0 (dominio público, https://creativecommons.org/publicdomain/zero/1.0/)
+Página: https://poly.pizza/m/P1gU3Qkr9r
+Archivo original: https://static.poly.pizza/f1d12388-e39b-4157-b32a-646a1d089fc4.glb
+Descargado 2026-12-13. lobo.glb, aquí, es la descarga sin tocar; el juego usa una copia idéntica en
+modelos/personajes/lobo.glb.
+Animaciones que trae: Attack, Death, Eating, Gallop, Gallop_Jump, Idle, Idle_2, Idle_2_HeadLow, Idle_HitReact_Left,
+Idle_HitReact_Right, Jump_ToIdle, Walk (y las mismas con el prefijo AnimalArmature|).

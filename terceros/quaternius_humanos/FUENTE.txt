@@ -1,0 +1,12 @@
+Personajes humanos del juego — Quaternius — CC0 1.0 (versión gratis «[Standard]» de cada paquete)
+- Universal Base Characters: https://quaternius.itch.io/universal-base-characters
+  (https://quaternius.com/packs/universalbasecharacters.html)
+- Modular Character Outfits - Fantasy: https://quaternius.itch.io/modular-character-outfits-fantasy
+  (https://quaternius.com/packs/modularcharacteroutfitsfantasy.html)
+- Universal Animation Library (UAL1_Standard.glb, 43 animaciones): https://quaternius.itch.io/universal-animation-library
+Descargado 2026-12-13.
+
+Los zips originales (393 MB entre los tres) no se copian aquí por su tamaño: quedaron sin tocar en
+C:\Users\thoze\dev\OTROS\descargas_quaternius\{ubc,outfits,ual}\ (zip + carpeta x\ descomprimida).
+El juego usa una copia preparada en modelos/humanos/ (texturas achicadas), hecha con herramientas/preparar_humanos.py.
+Las tres licencias originales están en esta carpeta.

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- Visor del piso 2 («La Caldera»), aparte del juego. Se abre con el servidor del juego:
+     http://127.0.0.1:8791/src/volcan.html  (la base «/» hace que vendor/ y modelos/ se busquen desde la raíz) -->
+<base href="/">
+<link rel="icon" href="data:,">
+<title>Visor · Piso 2, La Caldera</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; font-family: 'Segoe UI', system-ui, sans-serif; }
+  canvas { display: block; }
+  #panel { position: fixed; left: 12px; top: 12px; color: #f4efe6; background: rgba(12, 16, 22, 0.66); padding: 10px 14px;
+    border-radius: 8px; font-size: 14px; line-height: 1.5; max-width: 380px; }
+  #panel b { color: #ffd98a; }
+  #panel .fila { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  #panel button { background: #3a3226; color: #f4efe6; border: 1px solid #6b5a40; border-radius: 4px; padding: 2px 7px; font-size: 13px; cursor: pointer; }
+  #panel button:hover { background: #5a4a34; }
+  #estado { margin-top: 6px; font-size: 13px; color: #cfe3c0; }
+  #aviso { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); color: #fff; background: rgba(0, 0, 0, 0.6);
+    padding: 8px 18px; border-radius: 6px; font-size: 17px; display: none; }
+  #pista { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); color: #ffe7a8; font-size: 16px;
+    text-shadow: 0 1px 3px #000; display: none; }
+  #carga { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #d8d2c4;
+    font-size: 20px; background: #0b0d12; }
+  #mira { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,0.7); display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<div id="mira"></div>
+<div id="panel">
+  <b>Piso 2 · La Caldera</b> (visor, sin criaturas)<br>
+  Clic en la pantalla para mirar con el ratón (Esc lo suelta).<br>
+  <b>WASD</b> caminar · <b>Shift</b> correr · <b>E</b> bajar o subir por la cuerda · bajar al piso 3 en la boca del fondo<br>
+  <b>V</b> vuelo libre (Espacio sube, Q baja) · <b>1-9</b> vistas
+  <div class="fila" id="vistas"></div>
+  <div id="estado"></div>
+</div>
+<div id="pista"></div>
+<div id="aviso"></div>
+<div id="carga">Armando la caldera…</div>
+<script type="module" src="src/vista_volcan.js"></script>
+</body>
+</html>

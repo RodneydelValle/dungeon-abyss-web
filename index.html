@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dungeon Abyss · Piso 1</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --oro: #e9b65c; --oro2: #ffd98a; --tinta: #efe3cc; --panel: rgba(14, 11, 10, 0.78); --borde: rgba(233, 182, 92, 0.35); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0a10; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: var(--tinta); user-select: none; }
+  #lienzo { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .titulo { font-family: 'Palatino Linotype', 'Book Antiqua', Georgia, serif; letter-spacing: 0.08em; }
+  .tecla { display: inline-block; min-width: 1.6em; padding: 0.05em 0.4em; margin-right: 0.35em; border: 1px solid var(--oro); border-radius: 4px; color: var(--oro2); font-weight: 700; text-align: center; font-size: 0.85em; background: rgba(0,0,0,0.35); }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #arriba-izq { position: absolute; top: 18px; left: 22px; width: 300px; }
+  #piso-nombre { font-family: 'Palatino Linotype', Georgia, serif; font-size: 15px; letter-spacing: 0.16em; color: var(--oro2); text-shadow: 0 2px 6px #000; margin-bottom: 8px; }
+  #vida { position: relative; height: 20px; background: rgba(0,0,0,0.6); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+  #vida-relleno { height: 100%; width: 100%; background: linear-gradient(90deg, #a8262a, #e2533f); transition: width 0.25s; }
+  #vida.baja #vida-relleno { animation: latido 0.8s infinite; }
+  @keyframes latido { 50% { filter: brightness(1.6); } }
+  #vida-texto { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 20px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+  #estamina { position: relative; height: 13px; margin-top: 5px; background: rgba(0,0,0,0.6); border: 1px solid rgba(150,220,120,0.35); border-radius: 6px; overflow: hidden; }
+  #estamina-relleno { height: 100%; width: 100%; background: linear-gradient(90deg, #4f9a3a, #a6e36e); }
+  #estamina-texto { position: absolute; inset: 0; text-align: center; font-size: 10.5px; line-height: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+  #estamina.agotado #estamina-relleno { background: linear-gradient(90deg, #9a5a2a, #e0a050); }
+  #estamina.falta { animation: falta 0.35s; }
+  @keyframes falta { 25%, 75% { transform: translateX(-4px); border-color: #ff9a5a; } 50% { transform: translateX(4px); } }
+  #xp { position: relative; height: 15px; margin-top: 5px; background: rgba(0,0,0,0.6); border: 1px solid rgba(190,150,255,0.35); border-radius: 6px; overflow: hidden; }
+  #xp-relleno { height: 100%; width: 0; background: linear-gradient(90deg, #6a3fc0, #b48cff); transition: width 0.3s; }
+  #xp-texto { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 15px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+  #puntos { margin-top: 6px; font-size: 13px; color: #e7d2ff; text-shadow: 0 1px 3px #000; }
+  #puntos:empty { display: none; }
+  #panel-personaje .marco { padding: 18px 24px; }
+  #panel-personaje .pie { margin-top: 12px; }
+  #pj-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; max-height: calc(100vh - 210px); overflow-y: auto; padding-right: 4px; }
+  .stat { border: 1px solid rgba(190,150,255,0.25); border-radius: 10px; padding: 9px 12px 10px; background: rgba(0,0,0,0.25); display: flex; flex-direction: column; }
+  .stat.apagada { opacity: 0.45; }
+  .stat .cab { display: flex; align-items: center; gap: 8px; }
+  .stat .cab .ico { font-size: 18px; }
+  .stat .cab .nom { flex: 1; font-family: 'Palatino Linotype', Georgia, serif; font-size: 16px; color: #fff1d0; }
+  .stat .cab .niv { font-size: 20px; color: #d9c2ff; }
+  .stat p { margin: 4px 0 0; font-size: 12.5px; color: #c8b9a0; }
+  .stat p.prox { color: #9d917c; font-size: 11.5px; }
+  .stat ul { list-style: none; padding: 0; margin: 5px 0 0; font-size: 11.5px; color: #a99c86; }
+  .stat li.ok { color: #c9f0b0; }
+  .stat .cab button { font-size: 13px; padding: 3px 12px; margin-left: 4px; }
+  #pj-sub .hay { color: #e7d2ff; }
+  #jugadores { margin-top: 8px; font-size: 13px; color: #cfe6ff; text-shadow: 0 1px 3px #000; line-height: 1.5; }
+  .perfil { display: flex; flex-direction: column; gap: 10px; align-items: center; margin: 4px 0 18px; }
+  .perfil input { pointer-events: auto; font: inherit; font-size: 16px; padding: 8px 12px; width: 260px; text-align: center; border-radius: 8px; border: 1px solid var(--borde); background: rgba(0,0,0,0.45); color: var(--tinta); }
+  #aspectos { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .aspecto { font-size: 14px; padding: 7px 14px; opacity: 0.6; }
+  #boton-personalizar { font-size: 15px; padding: 9px 22px; }
+  .aspecto.activo { opacity: 1; box-shadow: 0 0 10px rgba(255,210,120,0.4); }
+  .perfil .nota { font-size: 12px; color: #a99c86; }
+  .invitar { margin: 16px auto 0; max-width: 470px; font-size: 13px; color: #cdbfa6; }
+  .inv-tit { margin-bottom: 6px; color: var(--oro2); }
+  .inv-fila { display: flex; gap: 6px; }
+  .inv-fila input { pointer-events: auto; flex: 1; font: inherit; font-size: 13px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--borde); background: rgba(0,0,0,0.5); color: #fff; }
+  .inv-fila button { font-size: 13px; padding: 7px 14px; }
+  .inv-nota { margin-top: 5px; font-size: 12px; color: #9d917c; }
+  #descanso { margin-top: 8px; font-size: 13px; color: #ffb36a; opacity: 0; transition: opacity 0.3s; text-shadow: 0 1px 3px #000; }
+  #descanso.visible { opacity: 1; }
+  #mochila { position: absolute; top: 18px; right: 22px; width: 230px; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; }
+  #mochila h3 { margin: 0 0 6px; font-family: 'Palatino Linotype', Georgia, serif; font-weight: normal; font-size: 14px; letter-spacing: 0.14em; color: var(--oro2); }
+  #mochila ul { list-style: none; margin: 0; padding: 0; }
+  #mochila li { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+  #mochila li .nom { flex: 1; }
+  #mochila li.vacia { color: #a99c86; font-size: 12px; }
+  /* Mochila con Tab (13-12): escondida mientras juegas; Tab la abre al centro como ventana, Tab o Esc la cierran. */
+  #mochila.abierta { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); width: 380px; max-height: 72vh; overflow: auto; padding: 16px 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.6); z-index: 20; }
+  #mochila.abierta h3 { font-size: 18px; }
+  #mochila.abierta li { font-size: 15px; padding: 5px 0; }
+  #mochila .pie-mochila { margin-top: 10px; font-size: 12px; color: #a99c86; }
+  /* Mochila en espacios (13-12, src/mochila.js): cada material ocupa un espacio. Se arrastra para ordenar, o fuera de la
+     ventana para tirarlo al suelo; clic derecho tira 1. */
+  #mochila.abierta { pointer-events: auto; width: 372px; }   /* 5 espacios de 60 px + 4 huecos de 7 px + relleno */
+  #mochila-cupo { float: right; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; letter-spacing: 0; color: #b9ab92; margin-top: 4px; }
+  #mochila-cupo.llena { color: #e5a33a; font-weight: 700; }
+  #mochila-lista.rejilla { display: grid; grid-template-columns: repeat(var(--columnas, 5), 60px); gap: 7px; margin-top: 4px; }
+  .espacio { position: relative; width: 60px; height: 60px; border-radius: 8px; background: rgba(0,0,0,0.38); border: 1px solid rgba(233,182,92,0.22); display: flex; align-items: center; justify-content: center; cursor: grab; }
+  .espacio.vacio { cursor: default; background: rgba(0,0,0,0.2); border-style: dashed; border-color: rgba(233,182,92,0.12); }
+  .espacio .ico, .mochila-fantasma .ico { font-size: 26px; line-height: 1; }
+  .espacio .cant, .mochila-fantasma .cant { position: absolute; right: 4px; bottom: 2px; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+  .espacio .marca-g { position: absolute; left: 4px; top: 3px; font-size: 10px; font-weight: 700; line-height: 1.3; color: var(--oro2); background: rgba(0,0,0,0.55); border: 1px solid var(--oro); border-radius: 3px; padding: 0 3px; }
+  .espacio .nom { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .espacio:not(.vacio):hover { border-color: var(--oro); background: rgba(60,42,22,0.55); }
+  .espacio.elegido { border-color: var(--oro2); box-shadow: 0 0 10px rgba(255,210,120,0.35); }
+  .espacio.arrastrando { opacity: 0.35; }
+  .espacio.destino { border-color: var(--oro2); background: rgba(255,217,138,0.16); }
+  #mochila.soltar-fuera { border-color: #e57a6a; }
+  #mochila-detalle { margin-top: 10px; min-height: 66px; font-size: 13px; }
+  #mochila-detalle .pista { color: #a99c86; font-size: 12px; }
+  #mochila-detalle .pista.llena { display: block; color: #e5a33a; margin-bottom: 4px; }
+  .det-nom { font-size: 15px; color: var(--oro2); }
+  .det-nom .ico { margin-right: 6px; }
+  .det-nom b { color: #fff; }
+  .det-desc { color: #c9bca4; font-size: 12px; margin: 3px 0 7px; }
+  .det-botones button + button { margin-left: 6px; }
+  .mochila-fantasma { position: fixed; z-index: 60; pointer-events: none; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 8px; background: rgba(30,22,14,0.92); border: 1px solid var(--oro2); display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,0.6); }
+  .mochila-fantasma .tirar-aqui { display: none; position: absolute; top: 60px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; color: #ffb4a6; background: rgba(0,0,0,0.75); padding: 2px 8px; border-radius: 8px; }
+  .mochila-fantasma.fuera { border-color: #e57a6a; }
+  .mochila-fantasma.fuera .tirar-aqui { display: block; }
+  #mochila-tecla { position: absolute; top: 18px; right: 22px; font-size: 12px; color: #b9ab92; text-shadow: 0 1px 2px #000; background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 5px 9px; }
+  #bolsa { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(233,182,92,0.18); }
+  #bolsa .monedas b { color: var(--oro2); }
+  .moneda { display: inline-block; width: 0.95em; height: 0.95em; border-radius: 50%; vertical-align: -0.12em; background: radial-gradient(circle at 35% 30%, #fff1b8, #f0c050 45%, #a8741e); box-shadow: inset 0 0 0 1.5px #8a5a14; }
+  #bolsa .herr { font-size: 16px; letter-spacing: 3px; }
+  .desgaste { height: 4px; margin: 5px 4px 0; background: rgba(0,0,0,0.6); border-radius: 2px; overflow: hidden; }
+  .desgaste i { display: block; height: 100%; }
+  .sinfilo { margin-top: 3px; font-size: 11px; color: #e57a6a; font-weight: 700; }
+  .municion { font-size: 11px; color: #f0d9a0; margin-top: 2px; }
+  .municion.vacia { color: #e57a6a; }
+  #armas { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  .ranura { min-width: 128px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; font-size: 13px; text-align: center; }
+  .ranura.activa { border-color: var(--oro2); box-shadow: 0 0 12px rgba(255, 210, 120, 0.35); color: #fff; }
+  .ranura.bloqueada { opacity: 0.45; }
+  #objetos { position: absolute; bottom: 22px; right: 22px; display: flex; flex-direction: column; gap: 6px; }   /* en columna: así no tapa la barra de armas */
+  #objetos .ranura { min-width: 0; padding: 5px 10px; }
+  #aviso { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: var(--panel); border: 1px solid var(--borde); border-radius: 20px; font-size: 15px; opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
+  #aviso.visible { opacity: 1; }
+  #avisos-botin { position: absolute; right: 26px; bottom: 190px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .toast { max-width: 440px; text-align: right; font-size: 15px; font-weight: 700; text-shadow: 0 2px 4px #000, 0 0 2px #000; animation: subir 2.6s forwards; }
+  @keyframes subir { 0% { opacity: 0; transform: translateY(10px); } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+  #ayuda { position: absolute; bottom: 24px; left: 22px; font-size: 12px; color: #b9ab92; text-shadow: 0 1px 2px #000; line-height: 1.6; max-width: 260px; }
+  #flash-dano { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(190, 20, 20, 0.55)); opacity: 0; }
+  #flash-dano.activo { animation: flash 0.45s; }
+  @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  .pantalla { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10,8,10,0.55), rgba(5,4,6,0.92)); z-index: 5; }
+  .pantalla .caja { text-align: center; max-width: 620px; padding: 30px 36px; }
+  .pantalla h1 { margin: 0; font-size: 64px; font-weight: normal; color: var(--oro2); text-shadow: 0 4px 24px rgba(233,182,92,0.35); }
+  .pantalla h2 { margin: 6px 0 22px; font-weight: normal; font-size: 18px; letter-spacing: 0.3em; color: #cdb89a; }
+  .pantalla p { color: #d8ccb6; line-height: 1.6; }
+  .controles { display: grid; grid-template-columns: auto auto; gap: 6px 18px; justify-content: center; text-align: left; font-size: 14px; margin: 18px 0 26px; }
+  button { pointer-events: auto; font: inherit; font-size: 17px; padding: 12px 30px; border-radius: 8px; border: 1px solid var(--oro); background: linear-gradient(#3a2a18, #22180e); color: var(--oro2); cursor: pointer; letter-spacing: 0.05em; }
+  button:hover:not(:disabled) { filter: brightness(1.3); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  #carga { width: 260px; height: 6px; margin: 0 auto 18px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; }
+  #carga-relleno { height: 100%; width: 0; background: var(--oro); transition: width 0.2s; }
+  .oculto { display: none !important; }
+
+  .panel { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(4, 3, 4, 0.6); }
+  .panel .marco { width: min(900px, 94vw); background: rgba(20, 15, 12, 0.96); border: 1px solid var(--borde); border-radius: 14px; padding: 22px 26px; box-shadow: 0 20px 60px #000; }
+  .panel h2 { margin: 0 0 4px; font-weight: normal; color: var(--oro2); font-size: 26px; }
+  .panel .sub { margin: 0 0 16px; color: #b8a88e; font-size: 14px; }
+  #mesa-recetas, #tienda-cosas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; max-height: 62vh; overflow-y: auto; }
+  #mesa-nota { color: #ffb36a; font-size: 14px; margin: -6px 0 12px; }
+  #mesa-nota:empty { display: none; }
+  .receta.apagada { opacity: 0.5; }
+  .receta button + button { margin-top: 6px; }
+  ul.afilar li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 0; }
+  button.chico { width: auto !important; font-size: 12px !important; padding: 4px 10px !important; }
+  .receta { border: 1px solid rgba(233,182,92,0.25); border-radius: 10px; padding: 14px; background: rgba(0,0,0,0.25); }
+  .receta.hecha { border-color: rgba(140, 220, 140, 0.4); }
+  .receta h3 { margin: 0 0 4px; font-family: 'Palatino Linotype', Georgia, serif; font-weight: normal; color: #fff1d0; }
+  .receta p { margin: 0 0 6px; font-size: 13px; color: #c8b9a0; }
+  .receta .stats { font-size: 12px; color: var(--oro); margin-bottom: 8px; }
+  .receta ul { list-style: none; padding: 0; margin: 0 0 12px; font-size: 13px; }
+  .receta li { padding: 2px 0; }
+  .receta li.ok b { color: #8fe08f; }
+  .receta li.falta b { color: #e57a6a; }
+  .receta button { width: 100%; font-size: 14px; padding: 9px; }
+  .panel .pie { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #a99c86; }
+  .panel .pie button { font-size: 14px; padding: 8px 18px; }
+  /* globos de texto de la gente del campamento */
+  #globos { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+  .globo { position: absolute; transform: translate(-50%, calc(-100% - 14px)); max-width: 300px; min-width: 120px; padding: 9px 13px 10px; border-radius: 12px;
+    background: rgba(255, 248, 232, 0.96); color: #2b2016; font-size: 14.5px; line-height: 1.35; box-shadow: 0 6px 18px rgba(0,0,0,0.35); text-align: left; }
+  .globo::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-bottom: 0; border-top-color: rgba(255, 248, 232, 0.96); }
+  .globo b { display: block; font-family: 'Palatino Linotype', Georgia, serif; font-size: 12.5px; letter-spacing: 0.06em; color: #8a4e1c; margin-bottom: 2px; }
+  .globo i { display: block; margin-top: 5px; font-size: 11.5px; font-style: normal; color: #8a7a66; text-align: right; }
+  #fundido { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.28s; z-index: 4; }
+  #fundido.negro { opacity: 1; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+
+<div id="hud">
+  <div id="arriba-izq">
+    <div id="piso-nombre">PISO 1</div>
+    <div id="vida"><div id="vida-relleno"></div><span id="vida-texto">12 / 12</span></div>
+    <div id="estamina"><div id="estamina-relleno"></div><span id="estamina-texto">40 / 40</span></div>
+    <div id="xp"><div id="xp-relleno"></div><span id="xp-texto">Nivel 1 · 0 / 12 XP</span></div>
+    <div id="puntos"></div>
+    <div id="jugadores"></div>
+    <div id="descanso">🔥 Descansando junto al fuego…</div>
+  </div>
+  <div id="mochila" class="oculto"><h3>MOCHILA<span id="mochila-cupo"></span></h3><div id="bolsa"></div><div id="mochila-lista" class="rejilla"></div><div id="mochila-detalle"></div><div class="pie-mochila"><span class="tecla">Tab</span> o <span class="tecla">Esc</span> para cerrar</div></div>
+  <div id="mochila-tecla"><span class="tecla">Tab</span>Mochila</div>
+  <div id="armas"></div>
+  <div id="objetos"></div>
+  <div id="aviso"></div>
+  <div id="avisos-botin"></div>
+  <div id="ayuda">WASD caminar · Shift correr · Ratón mirar<br>Clic atacar · Clic derecho cubrirse · Ctrl esquivar · Espacio saltar<br>E usar / recoger / hablar · 1-6 armas<br>7 poción · 8 venda · G lanzar<br>Tab mochila · C personaje · Esc pausa</div>
+  <div id="flash-dano"></div>
+</div>
+
+<div id="panel-mesa" class="panel oculto">
+  <div class="marco">
+    <h2 class="titulo">Mesa de trabajo</h2>
+    <p class="sub">Con lo que juntes en la cueva puedes fabricar armas. El arma nueva se equipa sola. Toda arma se gasta y al final se rompe.</p>
+    <div id="mesa-nota"></div>
+    <div id="mesa-recetas"></div>
+    <div class="pie"><span><span class="tecla">E</span> o <span class="tecla">Esc</span> para cerrar</span><button id="mesa-cerrar">Volver a la cueva</button></div>
+  </div>
+</div>
+
+<div id="panel-tienda" class="panel oculto">
+  <div class="marco">
+    <h2 class="titulo" id="tienda-titulo">Tienda</h2>
+    <p class="sub" id="tienda-sub"></p>
+    <div id="tienda-cosas"></div>
+    <div class="pie"><span id="tienda-pie"></span><span><button id="tienda-charla" class="chico">Conversar otra vez</button> &nbsp; <span class="tecla">E</span> o <span class="tecla">Esc</span> <button id="tienda-cerrar">Cerrar</button></span></div>
+  </div>
+</div>
+
+<div id="panel-personaje" class="panel oculto">
+  <div class="marco">
+    <h2 class="titulo">Tu personaje</h2>
+    <p class="sub" id="pj-sub"></p>
+    <p class="sub" style="margin-top:-10px">Cada nivel da 3 puntos. No hay clases: cada 3 niveles de un mismo stat ganas una habilidad.</p>
+    <div id="pj-stats"></div>
+    <div class="pie"><span><span class="tecla">C</span> o <span class="tecla">Esc</span> para cerrar</span><button id="pj-cerrar">Volver</button></div>
+  </div>
+</div>
+
+<div id="pantalla-inicio" class="pantalla">
+  <div class="caja">
+    <h1 class="titulo" style="font-size:52px;white-space:nowrap">DUNGEON ABYSS</h1>
+    <h2>ISLA MAREJADA</h2>
+    <p>Una marea bajísima destapó una mazmorra en el acantilado de la isla, y nadie ha bajado nunca. Llegas sin nada, como todos los que vienen a buscar trabajo con la Compañía. Habla con la gente del campamento, baja a la Hondura y vuelve con algo que vender.</p>
+    <div class="controles">
+      <span><span class="tecla">WASD</span></span><span>caminar (manteniendo Shift: correr, gasta estamina)</span>
+      <span><span class="tecla">Ratón</span></span><span>mirar alrededor</span>
+      <span><span class="tecla">Clic</span></span><span>atacar (el bastón lanza caminando y no gasta estamina)</span>
+      <span><span class="tecla">Clic derecho</span></span><span>mantenido: cubrirte con el arma (solo de frente, gasta estamina)</span>
+      <span><span class="tecla">Ctrl</span></span><span>esquivar rodando (solo el comienzo de la rodada te salva, calcula el momento)</span>
+      <span><span class="tecla">Espacio</span></span><span>saltar</span>
+      <span><span class="tecla">Tab</span></span><span>abrir y cerrar la mochila</span>
+      <span><span class="tecla">E</span></span><span>hablar · recoger · usar la mesa · entrar</span>
+      <span><span class="tecla">1 a 6</span></span><span>cambiar de arma (5 arco, 6 bastón)</span>
+      <span><span class="tecla">C</span></span><span>personaje: nivel y stats</span>
+      <span><span class="tecla">Esc</span></span><span>pausa</span>
+    </div>
+    <div class="perfil">
+      <input id="nombre" maxlength="18" placeholder="Tu nombre" autocomplete="off">
+      <div id="aspectos"></div>
+      <div class="nota">Cuerpo, piel, ojos, peinado y ropa. Solo cambia cómo te ves: no hay clases, las habilidades se ganan subiendo stats.</div>
+      <div class="nota">Tu avance se guarda con tu nombre: escribe el mismo para seguir donde quedaste.</div>
+    </div>
+    <div id="carga"><div id="carga-relleno"></div></div>
+    <button id="boton-empezar" disabled>Cargando…</button>
+    <div id="invitar" class="invitar"></div>
+  </div>
+</div>
+
+<div id="pantalla-pausa" class="pantalla oculto"><div class="caja"><h1 class="titulo" style="font-size:42px">Pausa</h1><p>Jugando con amigos, el mundo sigue andando mientras estás en pausa.</p><button id="pausa-seguir">Seguir</button><div id="invitar-pausa" class="invitar"></div></div></div>
+<div id="fundido"></div>
+<div id="globos"></div>
+<div id="pantalla-muerte" class="pantalla oculto"><div class="caja"><h1 class="titulo" style="font-size:42px;color:#e57a6a">Te desmayaste</h1><p>La Compañía te trae de vuelta a la fogata del campamento. Lo que llevabas quedó en una bolsa donde caíste: búscala por su columna de luz. Las herramientas siguen contigo.</p></div></div>
+<div id="pantalla-final" class="pantalla oculto">
+  <div class="caja">
+    <h1 class="titulo" style="font-size:46px">La escalera baja…</h1>
+    <h2>FIN DEL PISO 1</h2>
+    <p id="final-texto"></p>
+    <p id="final-stats"></p>
+    <button id="boton-seguir">Seguir explorando el piso 1</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
