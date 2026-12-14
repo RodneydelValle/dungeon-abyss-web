@@ -6,6 +6,7 @@ export function crearRed() {
   const emitir = (t, m) => (oyentes[t] || []).forEach((fn) => fn(m));
 
   function conectar(nombre, personaje, espera = 3000) {
+    if (location.hostname.endsWith('github.io')) return Promise.resolve(null);   // GitHub Pages: no hay servidor, se juega solo
     return new Promise((ok) => {
       let resuelto = false;
       const fin = (v) => { if (!resuelto) { resuelto = true; ok(v); } };

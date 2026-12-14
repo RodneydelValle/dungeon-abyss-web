@@ -128,8 +128,10 @@
   #flash-dano.activo { animation: flash 0.45s; }
   @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 
-  .pantalla { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10,8,10,0.55), rgba(5,4,6,0.92)); z-index: 5; }
-  .pantalla .caja { text-align: center; max-width: 620px; padding: 30px 36px; }
+  .pantalla { position: fixed; inset: 0; overflow-y: auto; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10,8,10,0.55), rgba(5,4,6,0.92)); z-index: 5; }
+  .pantalla .caja { text-align: center; max-width: 620px; padding: 30px 36px; margin: auto; }   /* margin auto: centrada, y si no cabe se desplaza en vez de cortarse */
+  .logo-juego { margin: -14px 0 2px; }
+  .logo-juego img { display: block; width: min(560px, 88vw, 57vh); height: auto; margin: 0 auto; filter: drop-shadow(0 6px 22px rgba(0,0,0,0.65)); }
   .pantalla h1 { margin: 0; font-size: 64px; font-weight: normal; color: var(--oro2); text-shadow: 0 4px 24px rgba(233,182,92,0.35); }
   .pantalla h2 { margin: 6px 0 22px; font-weight: normal; font-size: 18px; letter-spacing: 0.3em; color: #cdb89a; }
   .pantalla p { color: #d8ccb6; line-height: 1.6; }
@@ -232,7 +234,7 @@
 
 <div id="pantalla-inicio" class="pantalla">
   <div class="caja">
-    <h1 class="titulo" style="font-size:52px;white-space:nowrap">DUNGEON ABYSS</h1>
+    <h1 class="logo-juego"><img src="imagenes/logo.webp" alt="Dungeon Abyss" width="1200" height="600"></h1>
     <h2>ISLA MAREJADA</h2>
     <p>Una marea bajísima destapó una mazmorra en el acantilado de la isla, y nadie ha bajado nunca. Llegas sin nada, como todos los que vienen a buscar trabajo con la Compañía. Habla con la gente del campamento, baja a la Hondura y vuelve con algo que vender.</p>
     <div class="controles">

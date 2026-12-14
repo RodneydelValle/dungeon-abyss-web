@@ -921,6 +921,7 @@ red.on('desconectado', () => {
 
 // El enlace para invitar (lo abre JUGAR_CON_AMIGOS.bat; tarda unos segundos en aparecer).
 async function leerEnlace() {
+  if (location.hostname.endsWith('github.io')) return;   // GitHub Pages: sin servidor ni enlace
   try { const e = await (await fetch('/estado', { cache: 'no-store' })).json(); if (e.enlace !== enlace) { enlace = e.enlace; hud.enlace(enlace); } } catch { /* sin servidor */ }
 }
 leerEnlace();
