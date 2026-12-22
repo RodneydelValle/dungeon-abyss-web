@@ -230,8 +230,10 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
     tea.rotation.set(-0.35, 0, 0);    // inclinada hacia afuera, lejos de la cabeza
   }
 
-  const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
-  sombra.rotation.x = -Math.PI / 2;
+  // Se mezcla con el piso pero va entre lo opaco, después del piso y antes que el héroe (renderOrder 2): como transparente se
+  // dibujaba al final y le oscurecía los pies descalzos.
+  const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20), new THREE.MeshBasicMaterial({ color: 0x000000, blending: THREE.CustomBlending, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, opacity: 0.4, depthWrite: false }));
+  sombra.rotation.x = -Math.PI / 2; sombra.renderOrder = 1;
   sombra.userData.sombraRedonda = true;   // bajo el sol se apaga: ahí la sombra es real (src/sombras.js)
   escena.add(sombra);
 

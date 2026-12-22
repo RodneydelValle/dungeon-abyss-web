@@ -12,7 +12,7 @@ import {
   decodificar, codificar, limpiar, aparienciaPorDefecto,
 } from '../datos/apariencia.js';
 import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES, PEINADOS_P, EXPRESIONES, DETALLES, PIEZAS_P, protagonistaPorDefecto } from '../datos/protagonista.js';
-import { heroePorDefecto } from '../datos/heroe.js';
+import { PEINADOS_H, PIEZAS_H, CONJUNTOS_H, vestir, alternarPieza, heroePorDefecto } from '../datos/heroe.js';
 
 const ARMAS_PROBADOR = [
   { id: 'punos', nombre: 'Puños' }, { id: 'garrote', nombre: 'Garrote de raíz' }, { id: 'daga', nombre: 'Daga de colmillo' },
@@ -191,11 +191,20 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
     const con = (l) => l.map((x, i) => ({ ...x, i })), color = (x) => x.color;
     const lista = (titulo, l, campo) => panel.appendChild(grupo(titulo, fichas(con(l), (x) => x.i === ap[campo], (x) => pon({ [campo]: x.i }))));
     const paleta = (titulo, l, campo, de = color) => panel.appendChild(grupo(titulo, muestras(l, ap[campo], de, (i) => pon({ [campo]: i })), nombreSel(l[ap[campo]].nombre)));
-    if (ap.estilo === 'heroe') {   // el héroe tiene su cara, su pelo y su ropa: se le cambian los colores
+    if (ap.estilo === 'heroe') {   // el héroe tiene su cara y su cuerpo; se le cambian colores, peinado y ropa (datos/heroe.js)
       if (pestana === 'cuerpo') paleta('Color de piel', PIELES_P, 'piel');
       else if (pestana === 'cara') paleta('Color de ojos', OJOS, 'ojos', (x) => `radial-gradient(circle at 50% 50%, #111 0 22%, ${x.color} 24% 62%, #f3ece2 64%)`);
-      else if (pestana === 'pelo') paleta('Color de pelo', COLORES_PELO, 'colorPelo');
-      else if (pestana === 'ropa') { paleta('Túnica', TUNICAS, 'tunica'); paleta('Bufanda', PANOS, 'pano'); paleta('Cuero <small>(botas, correas, guantes)</small>', CUEROS, 'cuero'); paleta('Metal <small>(hombreras y rodilleras)</small>', METALES, 'metal'); }
+      else if (pestana === 'pelo') { lista('Peinado', PEINADOS_H, 'peinado'); paleta('Color de pelo', COLORES_PELO, 'colorPelo'); }
+      else if (pestana === 'ropa') {
+        const q = ap.piezas, alguna = (...l) => l.some((id) => q[id]);
+        panel.appendChild(grupo('Conjunto', fichas(CONJUNTOS_H, (x) => PIEZAS_H.every((p) => q[p.id] === x.piezas.includes(p.id)), (x) => pon({ piezas: vestir(x.piezas) }))));
+        panel.appendChild(grupo('Lo que llevas puesto <small>(toca para poner o sacar)</small>', fichas(PIEZAS_H, (x) => q[x.id], (x) => pon({ piezas: alternarPieza(q, x.id) }))));
+        // Solo los colores de lo que lleva puesto.
+        if (alguna('tunica', 'pantalon')) paleta(q.tunica ? (q.pantalon ? 'Túnica y pantalón' : 'Túnica') : 'Pantalón', TUNICAS, 'tunica', (x) => (q.tunica ? x.color : x.pantalon));
+        if (q.bufanda) paleta('Bufanda', PANOS, 'pano');
+        if (alguna('botas', 'zapatos', 'cinturon', 'arnes', 'guantes', 'brazales', 'chaleco')) paleta('Cuero <small>(calzado, correas, guantes)</small>', CUEROS, 'cuero');
+        if (alguna('hombreras', 'rodilleras', 'peto', 'cinturon', 'arnes', 'botas', 'brazales')) paleta('Metal <small>(armadura y hebillas)</small>', METALES, 'metal');
+      }
       return;
     }
     if (pestana === 'cuerpo') {
@@ -261,7 +270,7 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   raiz.querySelectorAll('.poses button').forEach((b) => { b.onclick = () => { pose = b.dataset.pose; animar(); pintar(); }; });
   const azar = (n) => Math.floor(Math.random() * n);
   $('.azar').onclick = () => {
-    if (ap.estilo === 'heroe') { const al = (l) => azar(l.length); ap = limpiar({ ...ap, piel: azar(PIELES_P.length - 1), ojos: al(OJOS), colorPelo: al(COLORES_PELO), tunica: al(TUNICAS), pano: al(PANOS), cuero: al(CUEROS), metal: al(METALES) }); aplicar(); return; }
+    if (ap.estilo === 'heroe') { const al = (l) => azar(l.length); ap = limpiar({ ...ap, piel: azar(PIELES_P.length - 1), ojos: al(OJOS), colorPelo: al(COLORES_PELO), tunica: al(TUNICAS), pano: al(PANOS), cuero: al(CUEROS), metal: al(METALES), peinado: al(PEINADOS_H), piezas: vestir(CONJUNTOS_H[al(CONJUNTOS_H.slice(0, -1))].piezas) }); aplicar(); return; }
     if (ap.estilo) {
       const al = (l) => azar(l.length);
       ap = limpiar({ ...ap, sexo: Math.random() < 0.5 ? 'h' : 'm', piel: azar(PIELES_P.length - 1), ojos: al(OJOS), peinado: azar(PEINADOS_P.length - (Math.random() < 0.85 ? 2 : 0)), colorPelo: al(COLORES_PELO), expresion: [0, 5, 5, 3][azar(4)],

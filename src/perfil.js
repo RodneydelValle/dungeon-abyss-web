@@ -17,7 +17,8 @@ export function leerPerfil() {
     p.personaje = codificar(p.personaje?.[1] === 'm' ? protagonistaPorDefecto('m') : heroePorDefecto());
   } else if ((p.estilo || 0) < 3 && /^ah/.test(p.personaje)) {
     p.anterior = p.personaje;
-    p.personaje = codificar({ ...decodificar(p.personaje), estilo: 'heroe' });
+    const { peinado, piezas, ...colores } = decodificar(p.personaje);   // sus peinados y piezas son otros: parte con los del héroe
+    p.personaje = codificar({ ...colores, estilo: 'heroe' });
   }
   return p;
 }
