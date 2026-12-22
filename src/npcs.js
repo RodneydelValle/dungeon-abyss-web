@@ -10,6 +10,9 @@ export async function crearNpcs(padre, camara, defs, origen) {
   let capa = document.getElementById('globos');
   if (!capa) { capa = document.createElement('div'); capa.id = 'globos'; document.body.appendChild(capa); }
   const lista = [];
+  const estado = document.getElementById('arriba-izq');
+  let borde = estado.getBoundingClientRect();
+  new ResizeObserver(() => { borde = estado.getBoundingClientRect(); }).observe(estado);
   for (const d of defs) {
     const av = await crearAvatar(padre, d.personaje, { armasPropias: true });
     const pos = new THREE.Vector3(d.x, 0, d.z);            // local, dentro del grupo de la isla
@@ -80,8 +83,12 @@ export async function crearNpcs(padre, camara, defs, origen) {
       v.set(wx, ALTO_GLOBO, wz).project(camara);
       if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) { n.globo.style.display = 'none'; continue; }
       n.globo.style.display = 'block';
-      n.globo.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
-      n.globo.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+      const margen = Math.min(150, innerWidth * 0.45) + 8;
+      const x = Math.max(margen, Math.min(innerWidth - margen, (v.x * 0.5 + 0.5) * innerWidth));
+      const y = (-v.y * 0.5 + 0.5) * innerHeight;
+      const techo = x - margen < borde.right ? borde.bottom + 8 : 8;
+      n.globo.style.left = `${x}px`;
+      n.globo.style.top = `${Math.max(y, techo + n.globo.offsetHeight + 14)}px`;
       n.globo.style.opacity = n.linea >= 0 ? '1' : String(Math.min(1, (n.hasta - t) * 2, 1.4 - dist / 18));
     }
   }

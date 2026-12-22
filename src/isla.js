@@ -1,6 +1,10 @@
+import { leno, portada } from './campamento.js';
+import { mar, palmera, cubierta, cofre } from './costa.js';
+import { formaObjeto } from './formas_objetos.js';
 // La isla: playa con el campamento de la Compañía, mar con barcos a lo lejos y la boca de la mazmorra en el acantilado.
 // Vive lejos de la cueva (z ≈ +300), así la red no cambia: la zona de cada jugador sale de su posición.
 import * as THREE from 'three';
+import { superficie, vetaMadera } from './texturas.js';
 import { utileria, copia } from './recursos.js';
 import { crearFuego } from './fuego.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -81,31 +85,10 @@ export async function crearIsla(escena, datos) {
   }
   geoArena.setAttribute('color', new THREE.Float32BufferAttribute(colA, 3));
   geoArena.computeVertexNormals();
-  grupo.add(new THREE.Mesh(geoArena, mat(0xffffff, { vertexColors: true })));
+  grupo.add(new THREE.Mesh(geoArena, mat(0xffffff, { vertexColors: true, ...superficie(geoArena, 'arena', 4) })));
 
   // ---------- mar ----------
-  const uT = { value: 0 };
-  const matMar = mat(C.mar, { roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.9 });
-  matMar.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT;
-    sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vec3 pm = (modelMatrix * vec4(position, 1.0)).xyz;
-      transformed.z += sin(pm.x * 0.16 + uT * 1.1) * 0.16 + cos(pm.z * 0.21 + uT * 0.85) * 0.13 + sin((pm.x + pm.z) * 0.45 + uT * 1.9) * 0.05;`);
-  };
-  const mar = new THREE.Mesh(new THREE.PlaneGeometry(1000, 760, 200, 152), matMar);
-  mar.rotation.x = -Math.PI / 2;
-  mar.position.set(0, -0.3, LIM.z1 + 380);   // empieza en la orilla: bajo la arena, las olas asomarían
-  grupo.add(mar);
-  // Espuma que va y viene en la orilla.
-  const espuma = new THREE.Mesh(new THREE.PlaneGeometry(60, 0.7, 30, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
-  espuma.rotation.x = -Math.PI / 2;
-  grupo.add(espuma);
-  animables.push((t) => {
-    uT.value = t;
-    const k = Math.sin(t * 0.9);
-    espuma.position.set(0, 0.02 - Math.max(0, k) * 0.05, LIM.z1 + 1.0 + k * 0.45);
-    espuma.material.opacity = 0.3 + (1 - Math.abs(k)) * 0.25;
-  });
+  mar(grupo, LIM.z1, animables);
 
   // ---------- cerros y puntas que cierran la bahía ----------
   function cerro(x, z, sx, sy, sz, semilla, verde = 0.5) {
@@ -175,7 +158,8 @@ export async function crearIsla(escena, datos) {
   // Caja de expedición: tablas con rendijas, marco, cruceta y cuerdas trenzadas. Se arma UNA malla por estilo
   // (medida 1, colores por vértice) y cada caja la reusa escalada. Ninguna cara del marco queda en el mismo plano que
   // las tablas: así no aparece el rayado (z-fighting) que tenía la caja de antes.
-  const matCaja = mat(0xffffff, { vertexColors: true });
+  const matCaja = mat(0xffffff, { vertexColors: true, map: vetaMadera() });
+  for (const m of [madera, maderaClara, maderaOscura]) m.map = vetaMadera();
   const geoCajas = new Map();
   function geoCaja(cuerdas, tono) {
     const clave = `${cuerdas}:${tono}`;
@@ -210,6 +194,25 @@ export async function crearIsla(escena, datos) {
       for (const sy of [-1, 1]) { const g = new THREE.BoxGeometry(0.94, 0.08, 0.05); g.translate(0, sy * 0.46, 0.51); g.rotateY(rot); piezas.push(color(g, oscuro, 0.08)); }
       const d = new THREE.BoxGeometry(1.12, 0.075, 0.036); d.rotateZ((lado % 2 ? -1 : 1) * Math.PI / 4); d.translate(0, 0, 0.514); d.rotateY(rot);
       piezas.push(color(d, oscuro, 0.08));
+      // Cantoneras de hierro con remaches de latón y marca de la expedición.
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const placa = new THREE.BoxGeometry(0.18, 0.115, 0.022);
+        placa.translate(sx * 0.43, sy * 0.438, 0.546).rotateY(rot);
+        piezas.push(color(placa, 0x404955));
+        const clavo = new THREE.IcosahedronGeometry(0.024);
+        clavo.translate(sx * 0.4, sy * 0.438, 0.562).rotateY(rot);
+        piezas.push(color(clavo, 0xe7b965));
+      }
+      if (lado % 2 === 0) {
+        for (const [tam, z, tinte] of [[0.22, 0.541, 0xdeb36c], [0.17, 0.554, [0x235965, 0x963829, 0x365242][tono]]]) {
+          const sello = new THREE.BoxGeometry(tam, tam, 0.018);
+          sello.rotateZ(Math.PI / 4).translate(0, 0, z).rotateY(rot);
+          piezas.push(color(sello, tinte));
+        }
+        const gema = new THREE.OctahedronGeometry(0.063);
+        gema.scale(0.62, 1.32, 0.38).translate(0, 0, 0.567).rotateY(rot);
+        piezas.push(color(gema, 0xffd987));
+      }
     }
     for (let k = 0; k < N; k++) tabla(0.94, 0.03, h, 0, 0.485, -H / 2 + h / 2 + k * (h + RENDIJA), claro, 0.12);   // tapa
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) tabla(0.1, 1.02, 0.1, sx * 0.47, 0, sz * 0.47, oscuro, 0.06);   // postes (asoman 0,52)
@@ -248,7 +251,7 @@ export async function crearIsla(escena, datos) {
         piezas.push(color(p, 0xc2a36a, 0.06));
       }
     }
-    const lista = piezas.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; });
+    const lista = piezas.map((g) => g.index ? g.toNonIndexed() : g);
     const geo = mergeGeometries(lista);
     lista.forEach((g) => g.dispose());
     geoCajas.set(clave, geo);
@@ -285,10 +288,8 @@ export async function crearIsla(escena, datos) {
     return g;
   }
   function tronco(x, z, giro, largo = 1.6) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, largo, 7), madera);
-    m.rotation.z = Math.PI / 2;
-    const g = new THREE.Group();
-    g.add(m); g.position.set(x, 0.22, z); g.rotation.y = giro;
+    const g = leno(largo, Math.round(1234 + x*197));
+    g.position.set(x, 0.22, z); g.rotation.y = giro;
     grupo.add(g);
     obstaculos.push({ x, z, r: 0.45 });
   }
@@ -302,6 +303,20 @@ export async function crearIsla(escena, datos) {
     const boca = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.55, 0), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 1.25)])), mat(0x2a2016));
     boca.position.set(0, 0, L / 2 + 0.01);
     g.add(boca);
+    // Refuerzos de lona teñida en las costuras y en la entrada.
+    const ribete = mat(x < 0 ? 0x226266 : 0x963e2c);
+    for (const s of [-1, 1]) {
+      for (const dz of [-1.54, -0.64, 0.64, 1.54]) {
+        const cinta = new THREE.Mesh(new THREE.BoxGeometry(0.035, Math.hypot(A / 2, H), 0.105), ribete);
+        cinta.position.set(s * A / 4, H / 2, dz);
+        cinta.rotation.z = s * Math.atan2(A / 2, H);
+        g.add(cinta);
+      }
+      const borde = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.39, 0.045), ribete);
+      borde.position.set(s * 0.31, 0.63, L / 2 + 0.025);
+      borde.rotation.z = s * Math.atan2(0.55, 1.25);
+      g.add(borde);
+    }
     for (const sz of [-1, 1]) {
       const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, H + 0.35, 5), maderaOscura);
       poste.position.set(0, (H + 0.35) / 2, sz * (L / 2 + 0.05));
@@ -326,13 +341,7 @@ export async function crearIsla(escena, datos) {
       poste.position.set(sx * ancho / 2, (alto + (sz < 0 ? 0.3 : 0)) / 2, sz * fondo / 2);
       g.add(poste);
     }
-    const tela = new THREE.Mesh(new THREE.BoxGeometry(ancho + 0.4, 0.05, fondo + 0.5), color);
-    tela.position.y = alto + 0.15;
-    tela.rotation.x = -0.1;
-    g.add(tela);
-    const fleco = new THREE.Mesh(new THREE.BoxGeometry(ancho + 0.4, 0.28, 0.04), color);
-    fleco.position.set(0, alto, fondo / 2 + 0.25);
-    g.add(fleco);
+    g.add(cubierta(ancho, fondo, alto, color === lona ? 0x246d75 : 0xb33931));
     g.position.set(x, 0, z);
     g.rotation.y = giro;
     grupo.add(g);
@@ -362,7 +371,7 @@ export async function crearIsla(escena, datos) {
     const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.16, 6), mat(0x3a3028));
     copa.position.set(x, alto + 0.02, z);
     grupo.add(palo, copa);
-    const f = crearFuego(grupo, x, alto + 0.05, z, { tam: 0.38, luz: 4, alcance: 6, chispas: 6 });
+    const f = crearFuego(grupo, x, alto + 0.05, z, { tam: 0.5, luz: 5, alcance: 6, chispas: 6 });
     animables.push(f.animar);
     obstaculos.push({ x, z, r: 0.2 });
   }
@@ -441,7 +450,7 @@ export async function crearIsla(escena, datos) {
   // ---------- acantilado del fondo y boca de la mazmorra ----------
   // Pared de roca hecha en código: estratos, pasto arriba, base que sobresale y, si lleva boca, un hueco que se hunde a lo oscuro.
   function pared(cx, cz, ancho, alto, giro, semilla, boca = null) {
-    const segX = Math.round(ancho * 2), segY = Math.round(alto * 2);
+    const segX = Math.round(ancho * 4), segY = Math.round(alto * 4);
     const g = new THREE.PlaneGeometry(ancho, alto, segX, segY);
     g.translate(0, alto / 2 - 1.2, 0);
     const p = g.attributes.position, cols = [];
@@ -465,7 +474,7 @@ export async function crearIsla(escena, datos) {
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true }));
+    const m = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true, flatShading: false, ...superficie(g, 'roca', 5, 'xy') }));
     m.position.set(cx, 0, cz);
     m.rotation.y = giro;
     grupo.add(m);
@@ -475,17 +484,8 @@ export async function crearIsla(escena, datos) {
   pared(-30.5, -1, 34, 11, Math.PI / 2, 5.3);
   pared(30.5, -1, 34, 11, -Math.PI / 2, 8.1);
   {
-    // Marco de vigas de la expedición, con antorchas.
-    for (const sx of [-1, 1]) {
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.6, 0.28), madera);
-      v.position.set(ent.x + sx * 2.0, 1.6, ent.z - 0.9);
-      v.rotation.z = sx * -0.05;
-      grupo.add(v);
-      antorcha(ent.x + sx * 3.0, ent.z + 0.6, 1.7);
-    }
-    const dintel = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.32, 0.32), madera);
-    dintel.position.set(ent.x, 3.45, ent.z - 0.9);
-    grupo.add(dintel);
+    portada(grupo, ent, animables);
+    for (const sx of [-1, 1]) antorcha(ent.x + sx * 2.45, ent.z + 0.52, 1.78);
     const cartel = await poner(E('letrero'), ent.x + 4.2, ent.z + 1.4, { escala: 1.3, giro: -0.35, colision: 0.6 });
     letrero(cartel, datos.mazmorra.toUpperCase(), 'Solo expedicionarios');
   }
@@ -497,7 +497,7 @@ export async function crearIsla(escena, datos) {
   await poner(E('fogata'), fog.x, fog.z, { escala: 1.15, colision: 0.8, tope: 0.45 });
   const choqueFog = obstaculos[obstaculos.length - 1];
   fuegos.push({ x: fog.x, z: fog.z, r: Math.min(0.62, choqueFog.r + 0.28), alto: 1.0 });
-  animables.push(crearFuego(grupo, fog.x, 0.18, fog.z, { luz: 10, alcance: 9 }).animar);
+  animables.push(crearFuego(grupo, fog.x, 0.18, fog.z, { luz: 8, alcance: 9, tam: 1.08, chispas: 36 }).animar);
   tronco(fog.x - 2.3, fog.z + 0.4, 1.4);
   tronco(fog.x + 2.2, fog.z + 0.8, -1.2);
   tronco(fog.x + 0.2, fog.z - 2.4, 0.1);
@@ -512,7 +512,21 @@ export async function crearIsla(escena, datos) {
   // Puesto de Tobías: palapa, mostrador, cajas, barriles y sacos.
   const mer = datos.npcs.find((n) => n.id === 'mercader');
   await poner(E('palapa'), mer.x, mer.z - 0.6, { escala: 1.0 });
-  mostrador(mer.x, mer.z + 1.15, 3.6, 0);
+  const puesto = mostrador(mer.x, mer.z + 1.15, 3.6, 0);
+  const tapiz = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.76, 0.035), mat(0x1e6067));
+  tapiz.position.set(0, 0.56, 0.36);
+  puesto.add(tapiz);
+  for (const x of [-0.6, 0, 0.6]) {
+    const adorno = new THREE.Mesh(new THREE.BoxGeometry(x ? 0.045 : 0.34, x ? 0.76 : 0.34, 0.025), mat(0xf1bd62));
+    adorno.position.set(x, 0.56, 0.39);
+    if (!x) adorno.rotation.z = Math.PI / 4;
+    puesto.add(adorno);
+  }
+  for (const [id, x] of [['pocion_vida', 0.66], ['venda', 1.06], ['pocion_vida', 1.36], ['hongo', -0.67]]) {
+    const muestra = formaObjeto(id);
+    muestra.position.set(x, 0.99, 0);
+    puesto.add(muestra);
+  }
   rollo(mer.x - 1.2, mer.z + 1.15, { y: 0.99, r: 0.2 });
   caja(mer.x - 3.0, mer.z - 0.8, { tam: 0.8, giro: 0.2 });
   caja(mer.x - 3.0, mer.z - 0.8, { tam: 0.7, giro: 0.9, y: 0.8, colision: false });
@@ -535,7 +549,12 @@ export async function crearIsla(escena, datos) {
   // La cartógrafa espera junto al muelle, con su mesa de mapas y el cofre de la Compañía.
   const cap = datos.npcs.find((n) => n.id === 'cartografa');
   mesaMapa(cap.x - 1.4, cap.z - 0.9, 0.5);
-  await poner(E('cofre'), cap.x - 2.2, cap.z + 1.1, { escala: 1.15, giro: 0.9, colision: 0.8 });
+  const baul = cofre();
+  baul.scale.setScalar(1.15);
+  baul.position.set(cap.x - 2.2, 0, cap.z + 1.1);
+  baul.rotation.y = 0.9;
+  grupo.add(baul);
+  obstaculos.push({ x: baul.position.x, z: baul.position.z, r: 0.42 });
 
   // Carpas, víveres y cuerdas de los exploradores.
   carpa(15.5, 1.2, -0.25);
@@ -570,7 +589,7 @@ export async function crearIsla(escena, datos) {
 
   // Palmeras y rocas de la orilla.
   for (const [x, z, e, g] of [[-21.8, 8.6, 1.5, 0.4], [21.2, 8.9, 1.7, 2.6], [23.4, -5.2, 1.5, 4.1], [-23.6, -7.0, 1.6, 1.1], [13.6, 9.6, 1.25, 5.3]]) {
-    await poner(E('palmera'), x, z, { escala: e, giro: g });
+    palmera(grupo, x, z, e, g, animables);
     obstaculos.push({ x, z, r: 0.45 });
   }
   for (const [x, z, e, g] of [[-21, 11.6, 1.6, 0.3], [4.2, 12.4, 1.1, 2.0], [19.2, 11.3, 1.8, 4.0], [-2.4, 13.6, 1.0, 1.2], [26, 9, 2.2, 0.8], [-27, 10, 2.0, 2.5]]) {

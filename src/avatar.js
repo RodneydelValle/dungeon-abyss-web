@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { copia, crearAnimador } from './recursos.js';
 import { crearHumano } from './personaje_modular.js';
-import { chispaRedonda } from './fuego.js';
+import { chispaRedonda, llamaViva } from './fuego.js';
+import { crearTrepa } from './trepa.js';
 
 export const PERSONAJES = {
   picaro:    { nombre: 'Capucha',    modelo: 'modelos/personajes/Rogue.glb' },
@@ -166,13 +167,7 @@ function crearAntorcha() {
   palo.position.y = 0.1;
   const trapo = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.1, 7), new THREE.MeshStandardMaterial({ color: 0x3a2d22, flatShading: true, roughness: 1 }));
   trapo.position.y = 0.36;
-  const llama = new THREE.Group(); llama.position.y = 0.42;
-  // Llama en forma de gota (dos esferas facetadas estiradas): un cono se leía como punta de lanza.
-  const fuera = new THREE.Mesh(new THREE.IcosahedronGeometry(0.095, 0), new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.85, depthWrite: false }));
-  const dentro = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 0), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
-  fuera.scale.set(1, 1.75, 1); dentro.scale.set(1, 1.6, 1);
-  fuera.position.y = 0.12; dentro.position.y = 0.08;
-  llama.add(fuera, dentro);
+  const llama = llamaViva(0.32); llama.position.y = 0.42;
   g.add(palo, trapo, llama);
   g.scale.setScalar(1 / ESCALA_AVATAR);
   g.rotation.x = 0.7;   // inclinada hacia afuera: derecha, la llama se metía en la cabeza
@@ -180,8 +175,8 @@ function crearAntorcha() {
   return g;
 }
 
-// personaje: código de apariencia ('q…', ver datos/apariencia.js). Los nombres viejos ('picaro'…) dan el aspecto
-// por defecto. armasPropias + un id de PERSONAJES: modelo KayKit que muestra lo que trae en las manos (gente del campamento).
+// personaje: código de apariencia ('hh…' héroe, 'a…' Aventurero o 'q…' clásico, ver datos/apariencia.js). Los nombres viejos
+// ('picaro'…) dan el héroe. armasPropias + un id de PERSONAJES: modelo KayKit que muestra lo que trae en las manos (gente del campamento).
 export async function crearAvatar(escena, personaje = 'picaro', { armasPropias = false } = {}) {
   const kaykit = armasPropias ? PERSONAJES[personaje] : null;
   let modelo, animaciones, humano = null;
@@ -248,7 +243,10 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
     if (a && (op.una || registro.anim !== nombre)) { registro.anim = nombre; registro.una = !!op.una; registro.vel = +(op.velocidad ?? 1).toFixed(2); registro.n++; }
     return a;
   }
+  let equipo, escalando = false;
   function equipar(id) {
+    equipo = id;
+    if (escalando) id = null;
     garrote.visible = id === 'garrote';
     daga.visible = id === 'daga';
     espada.visible = id === 'espada_madera';
@@ -329,14 +327,20 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
 
   let tLlama = Math.random() * 10;
   const vLlama = new THREE.Vector3();
-  function actualizar(dt) {
+  const trepa = humano && crearTrepa(raiz, humano);
+  function actualizar(dt, cuerda = null) {
+    trepa?.restaurar();
+    if (escalando !== !!cuerda) {
+      escalando = !!cuerda;
+      equipar(equipo);
+    }
     anim.actualizar(dt);
+    if (cuerda) trepa?.aplicar(cuerda);
     tLlama += dt;
-    if (humano) orientarGuardia(dt);
+    if (humano) { orientarGuardia(dt); humano.animarExtras(dt, registro, raiz); }   // capa, farol y cara del protagonista
     if (baston.visible) orientarBaston(dt);
     if (tea.visible) {
-      const k = 1 + Math.sin(tLlama * 17) * 0.08 + Math.sin(tLlama * 29) * 0.06;
-      tea.userData.llama.scale.set(1 / k, k, 1 / k);
+      tea.userData.llama.material.uniforms.reloj.value = tLlama;
       tea.userData.llama.updateWorldMatrix(true, false);
       tea.userData.llama.getWorldPosition(vLlama);
       vLlama.y += 0.1;
@@ -359,9 +363,9 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
   // Cambia la apariencia en vivo (creador / vestidor). Si cambia el cuerpo, el esqueleto es otro: animador nuevo.
   async function cambiarApariencia(nueva) {
     if (!humano) return null;
-    const antes = humano.apariencia.sexo;
+    const antes = humano.hueso('pelvis');
     const ap = await humano.aplicar(nueva);
-    if (ap.sexo !== antes) {
+    if (humano.hueso('pelvis') !== antes) {
       anim.mixer.stopAllAction();
       anim = crearAnimador(modelo, animaciones);
       if (registro.anim) anim.reproducir(mapear(registro.anim), { velocidad: registro.vel });

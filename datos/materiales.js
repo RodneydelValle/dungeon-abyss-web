@@ -17,6 +17,10 @@ export const MATERIALES = {
   madera:    { nombre: 'Madera',        icono: '🥢', color: '#9a7046', desc: 'Ramas secas de los bosques de La Caldera. Con una pluma se hacen flechas emplumadas.', peso: 0.5 },
   pluma:     { nombre: 'Pluma',         icono: '🕊️', color: '#e9e1d0', desc: 'Pluma de perdiz, larga y firme. Con una madera se hacen flechas emplumadas.' },
   piel_lobo: { nombre: 'Piel de lobo',  icono: '🐺', color: '#6d6a66', desc: 'Gruesa y tibia. Servirá para algo que abrigue o proteja.', peso: 0.8 },
+  cuerno_almiraj: { nombre: 'Cuerno de almiraj', icono: '🦄', color: '#e0a83a', desc: 'Dorado, en espiral y muy duro. Servirá para algo afilado.', peso: 0.3 },
+  // Piso 3, El Laberinto: lo único que sueltan los esqueletos (pedido del dueño). Las recetas de hueso (arco, espada,
+  // bastón y escudo) son la etapa 3: por ahora se junta y se lanza con G.
+  hueso:     { nombre: 'Hueso',         icono: '🦴', color: '#e6ddc6', desc: 'Hueso seco y duro de un esqueleto del laberinto. Con huesos se harán arcos, espadas, bastones y escudos.', peso: 0.3 },
   // Objetos que se usan (teclas 7 y 8).
   pocion_vida: { nombre: 'Poción de vida', icono: '🧪', color: '#ff7a7a', desc: 'Devuelve 6 de vida de una vez. Tecla 7.',
     usar: { tecla: '7', cura: 6, en: 0, falta: 'se hacen en la mesa con una flor de cueva y un hongo' } },
@@ -32,5 +36,8 @@ export const MATERIALES = {
   nucleo_rata: { nombre: 'Núcleo de rata', icono: '🔸', color: '#ffb347', desc: 'Piedra tibia que brilla por dentro. Tobías la compra (3 monedas).', valor: 3, nucleo: true },
   nucleo_murcielago: { nombre: 'Núcleo de murciélago', icono: '🔹', color: '#9fb8ff', desc: 'Liviano y frío, como vidrio. Tobías lo compra (2 monedas).', valor: 2, nucleo: true },
   nucleo_lobo: { nombre: 'Núcleo de lobo', icono: '💠', color: '#7fd0ff', desc: 'Pesado y tibio, late como un corazón. Tobías lo compra (8 monedas).', valor: 8, nucleo: true },
+  nucleo_almiraj: { nombre: 'Núcleo de almiraj', icono: '🔮', color: '#c58af0', desc: 'Violeta y liviano, vibra como si quisiera saltar. Tobías lo compra (9 monedas).', valor: 9, nucleo: true },
+  nucleo_goblin: { nombre: 'Núcleo de goblin', icono: '🟢', color: '#86d96a', desc: 'Verde y áspero, huele a humo. Tobías lo compra (11 monedas).', valor: 11, nucleo: true },
+  nucleo_mimico: { nombre: 'Núcleo de mímico', icono: '🟤', color: '#c98a4a', desc: 'Duro como madera vieja; por dentro suena a monedas. Tobías lo compra (16 monedas).', valor: 16, nucleo: true },
   nucleo_perdiz: { nombre: 'Núcleo de perdiz', icono: '🟡', color: '#ffd76a', desc: 'Chico como una semilla. Tobías lo compra (1 moneda).', valor: 1, nucleo: true },
 };

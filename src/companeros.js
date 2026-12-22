@@ -85,7 +85,7 @@ export function crearCompaneros({ escena, modelos, progreso, jugador, miId, cria
     const fx = -Math.sin(j.cam.yaw), fz = -Math.cos(j.cam.yaw);
     let mejor = null, pm = Infinity;
     for (const c of criaturas.lista) {
-      if (!c.viva() || !alcanzable(c)) continue;   // un murciélago en lo alto no le quita la red a la rata del suelo
+      if (!c.viva() || !alcanzable(c) || c.disfrazada?.()) continue;   // un murciélago en lo alto no le quita la red a la rata del suelo (ni un mímico dormido)
       const dx = c.pos.x - j.pos.x, dz = c.pos.z - j.pos.z, d = Math.hypot(dx, dz) || 0.01;
       if (d > DOMAR.alcanceRed + c.d.radio) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / d)));

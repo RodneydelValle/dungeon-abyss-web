@@ -1,8 +1,8 @@
-// Visor del piso 3: arma La Sima con src/abismo.js y deja recorrerla a pie (con salto, sombreros, cuerdas y caídas)
+// Visor del piso 4 (era el 3 hasta el 14-12): arma La Sima con src/abismo.js y deja recorrerla a pie (con salto, sombreros, cuerdas y caídas)
 // o en vuelo. No es el juego: no toca main.js ni jugador.js. El salto es un SUPUESTO (datos.salto) hasta que
 // jugador.js tenga el suyo.
 import * as THREE from 'three';
-import datos from '../datos/pisos/piso3.js';
+import datos from '../datos/pisos/piso4.js';
 import { crearAbismo } from './abismo.js';
 
 const PRUEBA = new URLSearchParams(location.search).has('prueba');

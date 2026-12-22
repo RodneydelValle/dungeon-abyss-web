@@ -1,9 +1,15 @@
+import { ambienteCueva, calcita, suavizar } from './ambiente_cueva.js';
 // Generador de cueva recta a partir de los datos de un piso (datos/pisos/pisoN.js).
 // Eje: la cueva avanza hacia -Z. s = distancia recorrida desde el muro del fondo (z = -s).
 import * as THREE from 'three';
+import { superficie } from './texturas.js';
+import { cofre } from './costa.js';
 import { crearFuego } from './fuego.js';
 import { azarConSemilla, ruido3, ruido1, suave, lerp, limitar } from './util.js';
 import { utileria } from './recursos.js';
+import { crearAcumulador, materialVivo } from './malla.js';
+import { crearCaverna, tonosDe } from './caverna.js';
+import { decorarCornisa } from './cornisa.js';
 
 const DS = 0.7;   // separación entre anillos de roca
 const M = 34;     // puntos por anillo (arco de pared a pared)
@@ -70,9 +76,20 @@ export async function crearCueva(piso, escena) {
     return mejor;
   }
 
+  // Cuánto se abre la cueva hacia la gran caverna en s: 0 = cerrada, 1 = sin pared derecha ni medio techo (piso.caverna).
+  const vista = piso.caverna || null;
+  function apertura(s) {
+    let a = 0;
+    for (const [d, h] of vista?.ventanas || []) a = Math.max(a, suave(limitar(Math.min(s - d, h - s) / 3.5, 0, 1)));
+    return a;
+  }
+
   // ---------- roca: paredes y techo ----------
+  // Los puntos de cada anillo son siempre M + 1 (abierto o cerrado): así el azar que usa tri() no cambia y todo lo que
+  // viene después (recursos, decorado) queda donde estaba.
   function puntoAnillo(s, j) {
-    const t = -0.32 + (Math.PI + 0.64) * (j / M);
+    const ap = apertura(s), t0 = ap > 0 ? lerp(-0.32, 1.72 + ruido1(s * 0.4, 21) * 0.22, ap) : -0.32;
+    const t = t0 + (Math.PI + 0.32 - t0) * (j / M);
     const c = Math.cos(t), sn = Math.sin(t);
     const w = hw(s), H = alto(s), x0 = cx(s);
     const dx = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * w;
@@ -86,14 +103,16 @@ export async function crearCueva(piso, escena) {
     return new THREE.Vector3(x0 + dx + nx * n, y + ny * n, z + ruido3(dx * 0.5, y * 0.5, z * 0.5 + 40) * 0.25);
   }
 
-  const pos = [], colores = [];
+  const acRoca = crearAcumulador(azarConSemilla(piso.semilla + 5)), acSuelo = crearAcumulador(rng);
+  let ac = acRoca;   // dónde caen los triángulos (roca o suelo); las mallas se arman al final, con la luz pintada
   const tmpC = new THREE.Color();
   function tri(a, b, c, base, oscuro, H, brillo = 1) {
-    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    ac.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    ac.bri.push(0, 0, 0, 0, 0, 0, 0, 0, 0);
     const cy = (a.y + b.y + c.y) / 3, czz = (a.z + b.z + c.z) / 3, cxx = (a.x + b.x + c.x) / 3;
     const m = limitar(cy / Math.max(1, H) * 0.75 + ruido3(cxx * 0.7, cy * 0.7, czz * 0.7) * 0.3 + 0.1, 0, 1);
     tmpC.copy(base).lerp(oscuro, m).multiplyScalar((0.82 + rng() * 0.3) * brillo);
-    for (let q = 0; q < 3; q++) colores.push(tmpC.r, tmpC.g, tmpC.b);
+    for (let q = 0; q < 3; q++) ac.col.push(tmpC.r, tmpC.g, tmpC.b);
   }
 
   const nAnillos = Math.ceil(L / DS);
@@ -125,7 +144,7 @@ export async function crearCueva(piso, escena) {
       const f = k / R;
       filas.push(borde.map((p) => {
         const v = p.clone().lerp(centro, f);
-        v.z += haciaAfuera * (Math.sin(f * Math.PI / 2) * 1.3 + (ruido3(v.x * 0.6, v.y * 0.6, s) * 0.5 + 0.5) * 0.5 * (1 - f * 0.5));
+        if (k > 0) v.z += haciaAfuera * (Math.sin(f * Math.PI / 2) * 1.3 + (ruido3(v.x * 0.6, v.y * 0.6, s) * 0.5 + 0.5) * 0.5 * (1 - f * 0.5));
         return v;
       }));
     }
@@ -173,16 +192,8 @@ export async function crearCueva(piso, escena) {
     }
   }
 
-  const geoRoca = new THREE.BufferGeometry();
-  geoRoca.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geoRoca.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
-  geoRoca.computeVertexNormals();
-  const matRoca = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
-  const roca = new THREE.Mesh(geoRoca, matRoca);
-  escena.add(roca);
-
   // ---------- suelo ----------
-  pos.length = 0; colores.length = 0;
+  ac = acSuelo;
   const K = 16, filasSuelo = [];
   for (let i = 0; i <= nAnillos; i++) {
     const s = Math.min(L, i * DS), w = hw(s) + 1.8, x0 = cx(s), fila = [];
@@ -192,23 +203,56 @@ export async function crearCueva(piso, escena) {
     }
     filasSuelo.push(fila);
   }
-  const sueloClaro = col.suelo.clone().multiplyScalar(1.15);
+  const sueloClaro = col.suelo.clone().multiplyScalar(1.15), colPasto = new THREE.Color(vista?.colores.musgo || piso.colores.suelo), tmpS = new THREE.Color();
   for (let i = 0; i < nAnillos; i++) {
     const A = filasSuelo[i], B = filasSuelo[i + 1];
     for (let k = 0; k < K; k++) {
       // Orden de los vértices: la cara mira hacia arriba. Al revés (como estaba hasta el 13-12) el suelo no se
       // dibujaba desde arriba: se veía el vacío negro y la antorcha no lo alumbraba.
-      tri(A[k], B[k + 1], B[k], sueloClaro, col.rocaOscura, 6, 1);
-      tri(A[k], A[k + 1], B[k + 1], sueloClaro, col.rocaOscura, 6, 1);
+      const pasto = vista ? limitar(ruido3(A[k].x * 0.45, 8, A[k].z * 0.45) * 0.9 + 0.35, 0, 1) * (0.3 + 0.6 * apertura(anillos[i].s)) : 0;
+      const base = pasto ? tmpS.copy(sueloClaro).lerp(colPasto, pasto) : sueloClaro;
+      tri(A[k], B[k + 1], B[k], base, col.rocaOscura, 6, 1);
+      tri(A[k], A[k + 1], B[k + 1], base, col.rocaOscura, 6, 1);
     }
   }
-  const geoSuelo = new THREE.BufferGeometry();
-  geoSuelo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geoSuelo.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
-  geoSuelo.computeVertexNormals();
-  const suelo = new THREE.Mesh(geoSuelo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }));
-  escena.add(suelo);
-
+  // ---------- el acantilado de la gran caverna ----------
+  // Desde el borde cortado de la cueva la roca sigue hacia arriba, y desde el borde del suelo, hacia el fondo. Donde la
+  // cueva está cerrada pasa por fuera de su pared (2,6 m), así desde la cornisa se ve una sola montaña.
+  const NC = 13, acRisco = crearAcumulador(azarConSemilla(piso.semilla + 6));   // aparte: recibe además la luz pareja de la caverna
+  function acantilado(s, k, abajo) {
+    const dentro = s >= 0 && s <= L, u = k / NC, fuera = limitar(Math.max(-s - 20, s - L - 15) / 30, 0, 1);
+    if (abajo) {
+      const y = lerp(0, vista.fondo - 2, u ** 1.2), x0 = cx(s) + hw(s) + 1.8;
+      const x = x0 + (1 - apertura(s)) * 0.9 * Math.min(1, k) + Math.min(1, k) * (0.3 + (ruido3(3, y * 0.09, s * 0.09) + 0.35) * 2.6 + ruido3(9, y * 0.3, s * 0.3) * 0.7) - y * 0.05;
+      return new THREE.Vector3(lerp(x, vista.centro.x + 2, fuera), y, -s + (k ? ruido3(y * 0.4, 5, s * 0.4) * 0.4 : 0));
+    }
+    const p = dentro ? puntoAnillo(s, 0) : new THREE.Vector3(cx(s) + hw(s) + 0.6, -0.4, -s);
+    if (!k) return p;
+    const y = lerp(p.y, vista.techo, u ** 1.35), q = suave(Math.min(1, k / 2));
+    const x = p.x + q * lerp(2.6, 0.7, apertura(s)) + (ruido3(14, y * 0.08, s * 0.08) + 0.2) * 3.2 * Math.min(1, u * 3) + ruido3(y * 0.35, 6, s * 0.35) * 0.8 * q + (y - p.y) * 0.05;
+    return new THREE.Vector3(lerp(x, vista.centro.x + 2, fuera), y, p.z + ruido3(y * 0.4, 7, s * 0.4) * 0.4);
+  }
+  if (vista) {
+    const S = [], cR = new THREE.Color(vista.colores.roca), cA = new THREE.Color(vista.colores.rocaAzul), cM = new THREE.Color(vista.colores.musgo), cT = new THREE.Color();
+    for (let s = -64; s < 0; s += 2) S.push(s);
+    for (const a of anillos) S.push(a.s);
+    for (let s = L + 2; s < 158; s += 2) S.push(s);
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
+    const cara = (a, b, c) => {
+      nn.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
+      const y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+      cT.copy(cR).lerp(cA, limitar(ruido3(2, y * 0.09, z * 0.07) * 0.6 + 0.4, 0, 1));
+      if (Math.abs(nn.y) > 0.45) cT.lerp(cM, limitar((Math.abs(nn.y) - 0.45) * 2.5, 0, 0.9));
+      acRisco.tri(a, b, c, cT, null, 0.26);
+    };
+    for (const abajo of [false, true]) {
+      const filas = S.map((s) => Array.from({ length: NC + 1 }, (_, k) => acantilado(s, k, abajo)));
+      for (let i = 0; i < S.length - 1; i++) for (let k = 0; k < NC; k++) {
+        const a = filas[i][k], b = filas[i + 1][k], c = filas[i + 1][k + 1], d = filas[i][k + 1];
+        cara(a, b, c); cara(a, c, d);
+      }
+    }
+  }
   // ---------- bajada al piso siguiente (detrás de la puerta del muro final) ----------
   const xF = cx(L), zF = -L;
   const piedraOsc = new THREE.MeshStandardMaterial({ color: 0x3b3530, flatShading: true, roughness: 1 });
@@ -229,7 +273,7 @@ export async function crearCueva(piso, escena) {
   escena.add(bajada);
 
   // ---------- colisiones y ayudas ----------
-  const obstaculos = [];
+  const obstaculos = [], copas = [];   // copas: sombreros de hongo que la cámara esquiva (src/cornisa.js)
   const finCampamento = T[0].tipo === 'campamento' ? rangos[0][1] : 0;
   function limitarPos(p, r) {
     let s = limitar(-p.z, 0.8 + r, L - 1.0 - r);
@@ -253,8 +297,12 @@ export async function crearCueva(piso, escena) {
   function limitarCamara(p, dueño) {
     const s = limitar(-p.z, 0.6, L - 0.6);
     p.z = -s;
-    const c = cx(s), w = hw(s) - 0.35, H = alto(s);
-    p.x = limitar(p.x, c - w, c + w);
+    const c = cx(s), w = hw(s) - 0.35, H = alto(s), ap = apertura(s);
+    p.x = limitar(p.x, c - w, c + w + ap * 1.6);   // en la cornisa puede asomarse un poco más allá del borde
+    for (const h of copas) {
+      const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz);
+      if (d < h.r && p.y > h.y0 && p.y < h.y1) p.x = h.x + Math.sign(c - h.x) * Math.sqrt(h.r * h.r - dz * dz);   // sale hacia el centro de la cueva
+    }
     const muros = murosEn(s);
     if (muros.length) {
       const ref = dueño ? dueño.x : p.x;
@@ -266,7 +314,8 @@ export async function crearCueva(piso, escena) {
     }
     const frac = limitar(Math.abs(p.x - c) / hw(s), 0, 0.999);
     const cc = Math.pow(frac, 1 / 0.6), techo = Math.pow(Math.sqrt(Math.max(0, 1 - cc * cc)), 0.85) * H - 0.35;
-    p.y = limitar(p.y, 0.35, Math.max(0.8, techo));
+    const sinTecho = ap * suave(limitar(((p.x - c) / hw(s) + 0.4) / 0.3, 0, 1));   // ahí no hay techo que atravesar
+    p.y = limitar(p.y, 0.35, Math.max(0.8, lerp(techo, 8, sinTecho)));
   }
 
   const ocupados = [];
@@ -298,6 +347,7 @@ export async function crearCueva(piso, escena) {
         else x = xMuro(s, P, km) - lado * (medioMuro(s, P) + 0.25 + sep);
       } else {
         lado = azar() < 0.5 ? -1 : 1;
+        if (lado > 0 && (soloCueva || sepMax === 0) && apertura(s) > 0) lado = -1;   // raíces y flechas clavadas necesitan pared
         x = cx(s) + lado * (hw(s) - sep);
       }
       if (libre(x, -s, distLibre)) return { s, x, z: -s, lado };
@@ -320,7 +370,10 @@ export async function crearCueva(piso, escena) {
     const e = altoObj ? altoObj / u.tam.y : (escala ?? 1);
     const g = new THREE.Group();
     u.escena.position.set(-(u.caja.min.x + u.caja.max.x) / 2, -u.caja.min.y, -(u.caja.min.z + u.caja.max.z) / 2);
-    g.add(u.escena);
+    if (url.endsWith('/estalagmitas.glb')) {
+      // Mantener las dimensiones originales y los mismos espacios de paso.
+      g.add(calcita(u.tam.x, u.tam.y, u.tam.z, tinte));
+    } else g.add(u.escena);
     g.scale.setScalar(e);
     if (volcar) g.rotation.x = Math.PI;
     g.rotation.y = giro;
@@ -354,7 +407,13 @@ export async function crearCueva(piso, escena) {
       await poner(E('yunque'), xM, -sM, { escala: 1.25, giro: -Math.PI / 2, colision: 0.9, carril: false });
     }
     await poner(E('barril'), cx(2.4) - hw(2.4) + 1.0, -2.4, { escala: 1.1, colision: 0.9, carril: false });
-    await poner(E('cofre'), cx(4.6) - hw(4.6) + 1.3, -4.6, { escala: 1.1, giro: Math.PI / 2, colision: 0.9, carril: false });
+    const baul = cofre();
+    baul.position.set(cx(4.6) - hw(4.6) + 1.3, 0, -4.6);
+    baul.scale.setScalar(1.1);
+    baul.rotation.y = Math.PI / 2;
+    deco.add(baul);
+    obstaculos.push({ x: baul.position.x, z: -4.6, r: 0.45 });
+    ocupados.push({ x: baul.position.x, z: -4.6, r: 0.4 });
     zonas.inicio = { x: cx(3.2) - 0.6, z: -3.2 };
     if (cfg.salida) {
       // Luz del día que entra por la boca: por ahí se sale a la playa (E).
@@ -406,7 +465,7 @@ export async function crearCueva(piso, escena) {
   for (let q = 0; q < (d.estalactitas || 0); q++) {
     const i = q < 2 ? 0 : tramoAzar();
     const [a, b] = rangos[i];
-    const s = lerp(a + 1, b - 1, rng()), dxr = (rng() * 2 - 1) * 0.65, w = hw(s), H = alto(s);
+    const s = lerp(a + 1, b - 1, rng()), dx0 = (rng() * 2 - 1) * 0.65, dxr = apertura(s) > 0.1 ? -0.42 - Math.abs(dx0) * 0.4 : dx0, w = hw(s), H = alto(s);
     const frac = Math.abs(dxr), cc = Math.pow(frac, 1 / 0.6), techo = Math.pow(Math.sqrt(Math.max(0, 1 - cc * cc)), 0.85) * H;
     const largo = lerp(1.6, 2.8, rng());
     await poner(E('estalagmitas'), cx(s) + dxr * w, -s, { alto: largo, giro: rng() * 6.28, volcar: true, y: techo + 1.2, tinte: TINTE_ROCA });
@@ -418,11 +477,12 @@ export async function crearCueva(piso, escena) {
     if (p) await poner(E(rocas[q % 2]), p.x, p.z, { alto: lerp(0.5, 1.1, rng()), giro: rng() * 6.28, colision: 0.75, tinte: { color: piso.colores.roca, mezcla: 0.55 } });
   }
   const salas = T.map((t, i) => i).filter((i) => T[i].tipo === 'sala' || T[i].tipo === 'escalera');
-  const lucesCristal = [];
+  const lucesCristal = [], lucesPintadas = [];
   for (let q = 0; q < (d.cristales || 0); q++) {
     const p = puntoJuntoPared(salas[q % salas.length], 0.3, 0.9, 1.5);
     if (!p) continue;
     await poner(E('cristales'), p.x, p.z, { alto: lerp(0.9, 1.6, rng()), giro: rng() * 6.28, colision: 0.7, emisivo: { mallas: [''], color: '#2a7cff', intensidad: 0.9 } });
+    if (vista && apertura(p.s) > 0) { lucesPintadas.push({ x: p.x - p.lado * 0.6, y: 1.2, z: p.z, color: new THREE.Color(0x58a8ff), fuerza: 1.6, alcance: 6 }); continue; }   // su lugar lo toman las antorchas
     const luz = new THREE.PointLight(0x58a8ff, 14, 11, 1.4);
     luz.position.set(p.x - p.lado * 0.6, 1.2, p.z);
     escena.add(luz); lucesCristal.push(luz);
@@ -486,9 +546,41 @@ export async function crearCueva(piso, escena) {
     return P.offs.filter((_, k) => x > xMuro(s, P, k)).length;
   }
 
+  // ---------- la cornisa, la gran caverna y las mallas de roca y suelo con la luz pintada ----------
+  let caverna = null, antorchasCornisa = [];
+  if (vista) {
+    const tonos = tonosDe(vista.colores), azarC = azarConSemilla(vista.semilla + 1), acDeco = crearAcumulador(azarC);
+    const c = decorarCornisa(acDeco, azarC, { datos: vista, tonos, cx, hw, L, apertura, libre, bordeTecho: (s) => puntoAnillo(s, 0) });
+    caverna = crearCaverna(escena, { ...vista, bordeAlto: (s) => acantilado(s, NC, false).x }, { cx, hw, fuegos: c.fuegos });
+    lucesPintadas.push(...caverna.luces, ...c.luces); copas.push(...c.copas);
+    antorchasCornisa = c.antorchas;
+    const adorno = acDeco.malla('vivo', lucesPintadas); adorno.name = 'cornisa'; escena.add(adorno);
+  }
+  if (vista) {
+    const lz = vista.luz, tono = (v, k) => new THREE.Color(v[0] * k, v[1] * k, v[2] * k);
+    const risco = acRisco.malla('vivo', lucesPintadas, { arriba: tono(lz.arriba, 0.55), abajo: tono(lz.abajo, 0.6), clave: tono(lz.clave, 0.6), dir: new THREE.Vector3(0.7, 0.5, 0.5).normalize() });
+    risco.name = 'risco'; escena.add(risco);
+  }
+  const roca = acRoca.malla('vivo', lucesPintadas), suelo = acSuelo.malla('vivo', lucesPintadas);
+  suavizar(roca.geometry);
+  roca.material = materialVivo({ flatShading: false, ...superficie(roca.geometry, 'roca', 3.8, 'tunel') });
+  suavizar(suelo.geometry);
+  suelo.material = materialVivo({ flatShading: false, roughness: 1, ...superficie(suelo.geometry, 'roca', 2.6) });
+  roca.name = 'roca'; suelo.name = 'suelo';
+  escena.add(roca, suelo);
+  const ambiente = ambienteCueva(escena, roca, rangos, pasillos, cx, hw, {
+    apertura, antorchas: antorchasCornisa, luzAntorcha: vista?.luzAntorcha, copas,
+  });
+
   return {
+    apertura, caverna,
     L, rangos, tramos: T, cx, hw, alto, tramoEn, obstaculos, zonas, puntosRecurso, puntosHallazgo, lucesCristal,
     limitarPos, limitarCamara, puntoParaCriatura, pasillos, murosEn, pasilloEn, centroCarril,
-    actualizar(t, dt) { zonas.animarFuego?.(t, dt); lucesCristal.forEach((l, k) => { l.intensity = 13 + Math.sin(t * 1.3 + k * 2) * 2.5; }); },
+    actualizar(t, dt, pos) {
+      ambiente(t, dt, pos);
+      zonas.animarFuego?.(t, dt);
+      caverna?.actualizar(t);
+      lucesCristal.forEach((l, k) => { l.intensity = 13 + Math.sin(t * 1.3 + k * 2) * 2.5; });
+    },
   };
 }

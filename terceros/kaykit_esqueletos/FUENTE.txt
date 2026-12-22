@@ -1,0 +1,11 @@
+Esqueleto — «Skeleton_Minion» del «KayKit Character Pack: Skeletons 1.0» de Kay Lousberg — CC0 1.0 (dominio público,
+https://creativecommons.org/publicdomain/zero/1.0/; licencia completa en LICENSE.txt, junto a este archivo).
+Repositorio: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+Archivos originales (rama main):
+  addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Minion.glb   → modelos/personajes/esqueleto.glb
+    (copia sin tocar; sha256 empieza con 6ffc003f895bed0b). No se duplica aquí para no pesar 4,8 MB dos veces en git.
+  addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Blade.gltf + .bin + skeleton_texture.png
+    → modelos/personajes/esqueleto_armas/ (sin tocar; la espada va en el hueso handslot.r de la mano derecha).
+Descargado 2026-12-14. Trae 95 animaciones; el juego usa Idle, Walking_D_Skeletons, Running_A,
+1H_Melee_Attack_Chop, Hit_A y Death_C_Skeletons (datos/criaturas.js → esqueleto).
+Crédito sugerido (no obligatorio): Kay Lousberg, www.kaylousberg.com

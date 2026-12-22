@@ -3,7 +3,9 @@
 // que a un modelo (las mide, las escala a su `largo` y las anima con crearAnimador).
 // Miran hacia +z, con los pies en y = 0. Las animaciones mueven nodos con nombre (cuerpo, cabeza, alaI, alaD, pataI,
 // pataD), así cada copia se anima sola.
+// Una forma puede tardar (si parte de un modelo .glb): formaCriatura puede devolver entonces una promesa.
 import * as THREE from 'three';
+import { cofre } from './costa.js';
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const quat = new THREE.Quaternion();
@@ -101,7 +103,88 @@ function perdiz() {
   return { escena: raiz, animaciones };
 }
 
-const FORMAS = { perdiz };
+// ---------- mímico: un cofre del laberinto que muerde (etapa 3 del piso 3) ----------
+// Parte del MISMO cofre que los de verdad (`cofre()` de src/costa.js), a la misma escala (1,1): cerrado no se distingue, y
+// si cambia el cofre, el mímico cambia con él. Los dientes, los ojos y la lengua van dentro de la caja y de la tapa,
+// donde no se ven hasta que la abre. La única pista: cada tanto la tapa tiembla apenas (en Mimico_Quieto).
+const ESCALA_COFRE = 1.1;
+function mimico() {
+  const caja = cofre(), bisagra = caja.getObjectByName('tapa'); bisagra.name = 'bisagra';
+
+  const diente = material('#e6dbc0'), boca = material('#2a0808'), lengua = material('#a3323b');
+  const ojo = material('#ffd84a'); ojo.emissive = new THREE.Color('#b87800');   // brillan solos (brilloPropio)
+  // Boca: el fondo oscuro sobre la caja (la tapa del modelo asienta en y = 0,36).
+  const fondo = malla(new THREE.PlaneGeometry(0.74, 0.38), boca, 0, 0.362, 0); fondo.rotation.x = -Math.PI / 2;
+  caja.add(fondo);
+  // Dientes de abajo (en el borde de adelante de la caja, hacia arriba) y de arriba (en la tapa, hacia abajo),
+  // trabados. Cerrado, cada fila queda dentro de la madera de la otra mitad.
+  const geoDiente = new THREE.ConeGeometry(0.028, 0.075, 4); geoDiente.translate(0, 0.0375, 0);
+  for (let k = 0; k < 7; k++) caja.add(malla(geoDiente, diente, -0.315 + k * 0.105, 0.36, 0.165));
+  for (let k = 0; k < 6; k++) { const d = malla(geoDiente, diente, -0.2625 + k * 0.105, 0, 0.385); d.rotation.x = Math.PI; bisagra.add(d); }
+  const geoColmillo = new THREE.ConeGeometry(0.04, 0.1, 4); geoColmillo.translate(0, 0.05, 0);
+  for (const s of [-1, 1]) { const d = malla(geoColmillo, diente, s * 0.33, 0, 0.36); d.rotation.x = Math.PI; bisagra.add(d); }
+  // Ojos: bajo la tapa, mirando hacia adelante cuando se abre.
+  for (const s of [-1, 1]) { const o = malla(new THREE.SphereGeometry(0.05, 8, 6), ojo, s * 0.13, -0.005, 0.27); o.scale.set(1, 0.45, 1); bisagra.add(o); }
+  // Lengua: acostada sobre la caja, gira sobre su raíz (atrás); al estirarse (escala z) cuelga por delante.
+  const raiz = new THREE.Group(); raiz.name = 'lengua'; raiz.position.set(0, 0.375, -0.12);
+  const geoLengua = new THREE.BoxGeometry(0.16, 0.025, 0.24); geoLengua.translate(0, 0, 0.12);
+  raiz.add(malla(geoLengua, lengua));
+  caja.add(raiz);
+
+  const cuerpo = new THREE.Group(); cuerpo.name = 'mimicoCuerpo'; cuerpo.add(caja); cuerpo.scale.setScalar(ESCALA_COFRE);
+  const todo = new THREE.Group(); todo.name = 'mimico'; todo.add(cuerpo);
+
+  // Cada animación trae todas las pistas (lo que no se mueve, en reposo): al fundir una con otra nada queda a medias.
+  const S = ESCALA_COFRE, esc = (x, y) => [S * x, S * y, S * x];
+  const reposo = { pos: [[0], [[0, 0, 0]]], giro: [[0], [q()]], escala: [[0], [esc(1, 1)]], tapa: [[0], [q()]], lengua: [[0], [q()]], largo: [[0], [[1, 1, 1]]] };
+  const clip = (nombre, dur, p = {}) => {
+    const v = { ...reposo, ...p };
+    return new THREE.AnimationClip(nombre, dur, [
+      pistaPos('mimicoCuerpo', ...v.pos), pista('mimicoCuerpo', ...v.giro),
+      new THREE.VectorKeyframeTrack('mimicoCuerpo.scale', v.escala[0], v.escala[1].flat()),
+      pista('bisagra', ...v.tapa), pista('lengua', ...v.lengua),
+      new THREE.VectorKeyframeTrack('lengua.scale', v.largo[0], v.largo[1].flat()),
+    ]);
+  };
+  const animaciones = [
+    // Cerrado e inmóvil; a los 5 s la tapa tiembla un instante (la pista para quien mira con cuidado).
+    clip('Mimico_Quieto', 7, { tapa: [[0, 5, 5.08, 5.16, 5.24, 7], [q(), q(), q(-0.07), q(), q(-0.04), q()]] }),
+    // Salta: se agacha, sube abriendo la boca y cae de golpe cerrándola.
+    clip('Mimico_Salta', 0.5, {
+      pos: [[0, 0.1, 0.22, 0.36, 0.5], [[0, 0, 0], [0, 0.08, 0], [0, 0.22, 0], [0, 0, 0], [0, 0, 0]]],
+      giro: [[0, 0.15, 0.32, 0.5], [q(), q(-0.14), q(0.07), q()]],
+      escala: [[0, 0.1, 0.3, 0.38, 0.5], [esc(1.08, 0.88), esc(0.95, 1.12), esc(1, 1), esc(1.1, 0.86), esc(1.08, 0.88)]],
+      tapa: [[0, 0.16, 0.3, 0.36, 0.5], [q(), q(-0.6), q(-0.25), q(), q()]],
+    }),
+    // Muerde: se echa atrás con la boca abierta y la lengua afuera, se lanza al frente y cierra de golpe (≈ 0,44 s).
+    clip('Mimico_Muerde', 0.8, {
+      pos: [[0, 0.25, 0.42, 0.5, 0.8], [[0, 0, 0], [0, 0.02, -0.06], [0, 0.1, 0.36], [0, 0.03, 0.3], [0, 0, 0]]],
+      giro: [[0, 0.25, 0.42, 0.55, 0.8], [q(), q(-0.18), q(0.22), q(0.1), q()]],
+      escala: [[0, 0.25, 0.44, 0.55, 0.8], [esc(1, 1), esc(0.96, 1.08), esc(1, 1), esc(1.08, 0.9), esc(1, 1)]],
+      tapa: [[0, 0.25, 0.4, 0.45, 0.8], [q(), q(-1.25), q(-1.0), q(), q()]],
+      lengua: [[0, 0.25, 0.4, 0.8], [q(), q(-0.25), q(0.2), q()]],
+      largo: [[0, 0.25, 0.4, 0.44, 0.8], [[1, 1, 1], [1, 1, 1.9], [1, 1, 1.6], [1, 1, 1], [1, 1, 1]]],
+    }),
+    // Golpeado: se sacude de lado y la tapa salta.
+    clip('Mimico_Golpeado', 0.4, {
+      pos: [[0, 0.08, 0.4], [[0, 0, 0], [0, 0.06, -0.08], [0, 0, 0]]],
+      giro: [[0, 0.08, 0.2, 0.4], [q(), q(-0.1, 0, 0.16), q(0, 0, -0.08), q()]],
+      tapa: [[0, 0.08, 0.25, 0.4], [q(), q(-0.4), q(-0.1), q()]],
+    }),
+    // Muere: cae de lado con la boca abierta y la lengua colgando por delante.
+    clip('Mimico_Muere', 1.2, {
+      pos: [[0, 0.3, 1.2], [[0, 0, 0], [0, 0.12, 0], [0, -0.02, 0]]],
+      giro: [[0, 0.3, 1.2], [q(), q(-0.2, 0, 0.1), q(0.05, 0, 0.32)]],
+      escala: [[0, 1, 1.2], [esc(1, 1), esc(1, 1), esc(1.04, 0.92)]],
+      tapa: [[0, 0.3, 1.2], [q(), q(-1.1), q(-1.85)]],
+      lengua: [[0, 0.4, 1.2], [q(), q(-0.1), q(0.55)]],
+      largo: [[0, 0.4, 1.2], [[1, 1, 1], [1, 1, 1.5], [1, 1, 2.1]]],
+    }),
+  ];
+  return { escena: todo, animaciones };
+}
+
+const FORMAS = { perdiz, mimico };
 
 export function formaCriatura(nombre) {
   const f = FORMAS[nombre];

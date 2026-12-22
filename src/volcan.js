@@ -6,14 +6,18 @@
 //   cuerda         { arriba, abajo }: los dos extremos de la cuerda (la única bajada del saliente)
 //   ambiente       niebla y exposición sugeridas para cuando el jugador está aquí
 // El suelo es una grilla de 1 m; altura() interpola los mismos triángulos que se dibujan, así nadie flota ni se hunde.
+import { crearPasto } from './pasto.js';
+import { texturaMineral, mineral, canto, agua, espumaMovil } from './paisaje_caldera.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { utileria } from './recursos.js';
 import { azarConSemilla, ruido3, limitar, suave, lerp, anguloHacia } from './util.js';
 import { crearArboles, radioTronco } from './arboles.js';
+import { materialBloques } from './piedra.js';
+import { crearFuego, chispaRedonda } from './fuego.js';
 
 export const ORIGEN_VOLCAN = new THREE.Vector3(0, 0, -700);
-export const enVolcan = (p) => p.z < -350 && p.z > -1050;   // más allá de −1050 empieza el piso 3 (abismo.js)
+export const enVolcan = (p) => p.z < -350 && p.z > -1050;   // el piso 3 (laberinto.js) vive en z ≈ −2200
 
 const PASO = 1;             // metros entre vértices del suelo
 const MEDIO = 170;          // el suelo cubre de −170 a +170 en x y en z (locales)
@@ -33,6 +37,9 @@ export async function crearVolcan(escena, datos) {
   const S = datos.saliente, T = datos.terraza, RA = datos.rampa, CA = datos.cascada, CU = datos.cuerda, BA = datos.bajada;
   const mat = (color, op = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1, metalness: 0, ...op });
   const animables = [];
+  const uT = { value: 0 }, tex = texturaMineral(datos.semilla);
+  const basalto = mineral(tex, uT);
+  const cantos = { roca_musgo: canto(true), rocas_volcanicas: canto(false) };
   const obstaculos = [];   // { x, z, r } en coordenadas locales
   const troncos = [];      // los de los árboles (la cámara no se queda detrás de uno)
   const polar = (x, z) => [Math.hypot(x, z), Math.atan2(x, z)];     // theta desde +z hacia +x
@@ -192,7 +199,7 @@ export async function crearVolcan(escena, datos) {
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
-    const suelo = new THREE.Mesh(geo, mat(0xffffff, { vertexColors: true }));
+    const suelo = new THREE.Mesh(geo, basalto);
     suelo.name = 'suelo';
     grupo.add(suelo);
   }
@@ -200,11 +207,11 @@ export async function crearVolcan(escena, datos) {
   // ======================================================================
   // CIELO, SOL Y NUBES
   // ======================================================================
-  const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x6a7448, 2.0);
-  const sol = new THREE.DirectionalLight(C.sol, 2.4);
-  sol.position.set(70, 150, 95);
+  const hemi = new THREE.HemisphereLight(0xc6e3ff, 0x877459, 1.72);
+  const sol = new THREE.DirectionalLight(C.sol, 3.05);
+  sol.position.set(94, 116, 75);
   // Relleno desde el lado contrario: la luz que rebota en la pared iluminada (si no, la pared sur se ve negra).
-  const rebote = new THREE.DirectionalLight(0xc6d6e6, 1.5);
+  const rebote = new THREE.DirectionalLight(0xc6d6e6, 1.1);
   rebote.position.set(-60, 40, -110);
   const blanco = new THREE.Object3D();
   grupo.add(hemi, sol, rebote, blanco);
@@ -247,29 +254,29 @@ export async function crearVolcan(escena, datos) {
       const ang = azar() * Math.PI * 2, dist = k < 5 ? 30 + azar() * 90 : 140 + azar() * 260;
       nube.position.set(Math.sin(ang) * dist, 112 + azar() * 60, Math.cos(ang) * dist);
       nube.rotation.y = azar() * Math.PI;
+      nube.userData.altura = nube.position.y;
       nube.userData.fase = azar() * 6;
       nubes.add(nube);
     }
     animables.push((t) => {
       nubes.rotation.y = t * 0.0035;
-      for (const n of nubes.children) n.position.y += Math.sin(t * 0.15 + n.userData.fase) * 0.004;
+      for (const n of nubes.children) n.position.y = n.userData.altura + Math.sin(t * 0.15 + n.userData.fase) * 1.5;
     });
   }
 
   // ======================================================================
   // AGUA: lagos, cascada y su canal
   // ======================================================================
-  const uT = { value: 0 };
+
   {
-    const matLago = mat(C.agua, { roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.84, flatShading: false, emissive: C.horizonte, emissiveIntensity: 0.12 });
-    matLago.onBeforeCompile = (sh) => {
-      sh.uniforms.uT = uT;
-      sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec3 pm = (modelMatrix * vec4(position, 1.0)).xyz;
-        transformed.z += sin(pm.x * 0.5 + uT * 1.3) * 0.025 + cos(pm.z * 0.6 + uT * 1.1) * 0.025;`);
-    };
+    const matLago = agua(tex, uT, C);
     for (const L of datos.lagos) {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(L.r * 1.12, 56), matLago);
+      const disco = new THREE.RingGeometry(0, L.r * 1.12, 96, 40);
+      const p = disco.attributes.position;
+      const fondo = Float32Array.from({ length: p.count }, (_, i) =>
+        AG - alturaLocal(L.x + p.getX(i), L.z - p.getY(i)));
+      disco.setAttribute('profundidad', new THREE.BufferAttribute(fondo, 1));
+      const m = new THREE.Mesh(disco, matLago);
       m.rotation.x = -Math.PI / 2;
       m.position.set(L.x, AG, L.z);
       m.name = 'lago_' + L.id;
@@ -308,6 +315,7 @@ export async function crearVolcan(escena, datos) {
       const tex = texChorros(semilla);
       tex.repeat.set(1.5, rep);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, color: C.cascada, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide }));
+      espumaMovil(m.material, tex, uT, true);
       m.position.set(cbx, AG + alto / 2, cbz);
       m.rotation.y = CA.theta + Math.PI;
       m.renderOrder = 2;
@@ -325,9 +333,11 @@ export async function crearVolcan(escena, datos) {
     animables.push((t) => { for (const [tex, vel] of capas) tex.offset.y = (t * vel) % 1; });
     // Espuma donde cae.
     const espuma = new THREE.Mesh(new THREE.CircleGeometry(CA.ancho * 0.75, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+    espumaMovil(espuma.material, tex, uT, false);
+    espuma.renderOrder = 3;
     espuma.rotation.x = -Math.PI / 2;
     const [ex, ez] = punto(CA.base - 2.6, CA.theta);
-    espuma.position.set(ex, AG + 0.04, ez);
+    espuma.position.set(ex, AG + 0.065, ez);
     grupo.add(espuma);
     animables.push((t) => { const k = 1 + Math.sin(t * 3.1) * 0.06; espuma.scale.set(k, k, 1); espuma.material.opacity = 0.45 + Math.sin(t * 4.3) * 0.1; });
   }
@@ -408,6 +418,7 @@ export async function crearVolcan(escena, datos) {
   // ======================================================================
   const E = (n) => `modelos/entorno/${n}.glb`;
   async function molde(nombre) {
+    if (cantos[nombre]) return { tam: { y: 1 }, partes: [{ geo: cantos[nombre], mat: basalto, m: new THREE.Matrix4(), nombre: 'basalto' }] };
     const u = await utileria(E(nombre));
     u.escena.position.set(-(u.caja.min.x + u.caja.max.x) / 2, -u.caja.min.y, -(u.caja.min.z + u.caja.max.z) / 2);
     u.escena.updateMatrixWorld(true);
@@ -438,6 +449,17 @@ export async function crearVolcan(escena, datos) {
     }
   }
   const tinte = (amp) => new THREE.Color(1 + (azar() - 0.5) * amp, 1 + (azar() - 0.5) * amp * 1.4, 1 + (azar() - 0.5) * amp * 0.6);
+
+  const pradera = crearPasto({
+    origen: O, malla: { x0: -100, z0: -100, ancho: 200, fondo: 200 },
+    altura: alturaLocal, luces: { sol, cielo: hemi }, datos: datos.pasto,
+    crece(x, z) {
+      if (Math.hypot(x,z) > K.radioFondo - 2 || lagoEn(x,z) < 1.04 || distFumarola(x,z) < 5) return 0;
+      return limitar((distSendero(x,z)-1.35)*.68,0,1) * (.76+.35*ruido3(x*.18,1,z*.18));
+    },
+    flores: (x,z) => .28+.7*ruido3(x*.21,7,z*.21),
+  });
+  grupo.add(pradera.grupo);
 
   const frenteBajada = BA ? punto(BA.base - 6, BA.theta) : [0, 0];
   // Dónde no crece nada: lagos, senderos, fumarolas, el pie de la pared, bajo la cascada y delante de la bajada.
@@ -561,7 +583,51 @@ export async function crearVolcan(escena, datos) {
 
   // Grietas de las fumarolas: manchas oscuras y alargadas en el suelo.
   {
-    const matGrieta = mat(0x1a1310);
+    const rand = azarConSemilla(datos.semilla+42);
+    const grava = [];
+    function banco(x,z,n,radio,tam) {
+      for (let i=0; i<n; i++) {
+        const [dx,dz] = punto(radio*rand(),rand()*6.283);
+        const alto = tam*(.13+.87*rand()**2);
+        const px = x+dx, pz = z+dz, y = alturaLocal(px,pz);
+        const ancho = 1+rand(), giro = rand()*6.28;
+        // Evitar cantos suspendidos en los cortes verticales de la pared.
+        if (Math.abs(alturaLocal(px+.4,pz)-alturaLocal(px-.4,pz)) > .5 ||
+            Math.abs(alturaLocal(px,pz+.4)-alturaLocal(px,pz-.4)) > .5) continue;
+        grava.push({ x:px, z:pz, y:y-alto*.22, alto, ancho, giro });
+      }
+    }
+    for (const r of [...plantas.rocas_volcanicas,...plantas.roca_musgo]) banco(r.x,r.z,10,2.6,.27);
+    for (const f of datos.fumarolas) banco(f.x,f.z,42,3,.32);
+    for (const L of datos.lagos) for (let i=0; i<22; i++) {
+      const [x,z] = punto(L.r*1.04,rand()*6.283);
+      banco(L.x+x,L.z+z,9,1.7,.2);
+    }
+    for (let i=0; i<110; i++) {
+      const [x,z] = punto(95.9+rand()*8,.82*rand());
+      banco(x,z,6,1,.13);
+    }
+    for (const lado of [-1,1]) for (let i=0;i<18;i++) banco(lado*(3+rand()*4),105+rand()*10,8,1,.19);
+    // Órganos de basalto en la pared exterior, sin invadir la zona transitable.
+    const pilares = [];
+    for (const lado of [-1,1]) for (let fila=0; fila<3; fila++) {
+      for (let i=0; i<8; i++) {
+        const th = CA.theta + lado*(.047+.021*i+.006*fila);
+        const [x,z] = punto(CA.base-3.3+fila*1.35+rand()*.4,th);
+        const alto = 4+(1-i/10)*(rand()*10+fila*11);
+        pilares.push({ x,z,y:AG-4, alto:alto+4, ancho:(1.25+rand()*.4)/(alto+4),
+          giro:rand()*.65, inclZ:(rand()-.5)*.06, tinte:new THREE.Color(0x514d48).multiplyScalar(.7+rand()*.65) });
+        if (!fila) banco(x,z,14,2.1,1.38);
+      }
+    }
+    plantar('grava', { tam:{y:1}, partes:[{geo:canto(false,0),mat:basalto,m:new THREE.Matrix4(),nombre:'canto'}] }, grava);
+    const columna = new THREE.CylinderGeometry(.91,1.1,1,6,1).translate(0,.5,0);
+    const pc = columna.attributes.position;
+    for (let i=0;i<pc.count;i++) if (pc.getY(i)>.5) pc.setY(i,1+pc.getX(i)*.042+pc.getZ(i)*.022);
+    columna.computeVertexNormals();
+    plantar('columnas', { tam:{y:1}, partes:[{geo:columna, mat:mineral(tex,uT,0xffffff,false), m:new THREE.Matrix4(), nombre:'basalto'}] }, pilares);
+    const matGrieta = mat(0x261814, { emissive: 0x913415 });
+    animables.push(t => { matGrieta.emissiveIntensity = .48+.17*Math.sin(2.4*t)+.08*Math.sin(6*t); });
     for (const f of datos.fumarolas) {
       const y0 = alturaLocal(f.x, f.z);
       for (let k = 0; k < 3; k++) {
@@ -584,7 +650,11 @@ export async function crearVolcan(escena, datos) {
     const e = alto ? alto / u.tam.y : escala;
     const g = new THREE.Group();
     u.escena.position.set(-(u.caja.min.x + u.caja.max.x) / 2, -u.caja.min.y, -(u.caja.min.z + u.caja.max.z) / 2);
-    g.add(u.escena);
+    if (cantos[nombre]) {
+      const roca = new THREE.Mesh(cantos[nombre], basalto);
+      roca.scale.set(u.tam.y * .77, u.tam.y * .72, u.tam.y * .8);
+      g.add(roca);
+    } else g.add(u.escena);
     g.scale.setScalar(e);
     g.rotation.y = giro;
     g.position.set(x, y ?? alturaLocal(x, z), z);
@@ -613,21 +683,55 @@ export async function crearVolcan(escena, datos) {
       m.rotation.y = giroBoca;
       grupo.add(m);
     }
+    // Dovelas biseladas y jambas, con la clave adelantada sobre la boca.
+    const radio = datos.boca.ancho/2, arranque = datos.boca.alto-radio;
+    const bloques = [], rand = azarConSemilla(datos.semilla+17);
+    function sillar(vertices, fondo) {
+      const forma = new THREE.Shape(vertices.map(([x,y]) => new THREE.Vector2(x,y)));
+      const g = new THREE.ExtrudeGeometry(forma,{depth:fondo,bevelSegments:2,bevelSize:.036,bevelThickness:.048});
+      const color = new THREE.Color(0x756958).multiplyScalar(.72+rand()*.5);
+      const tonos = new Float32Array(g.attributes.position.count*3);
+      for (let i=0;i<tonos.length;i+=3) color.toArray(tonos,i);
+      g.setAttribute('color',new THREE.BufferAttribute(tonos,3));
+      bloques.push(g);
+    }
+    for (let i=0;i<15;i++) {
+      const a = i*Math.PI/15+.018, b = (i+1)*Math.PI/15-.018;
+      const extremo = radio+(i===7 ? 1.06 : .72+rand()*.13);
+      const v = (r,t) => [r*Math.cos(t),arranque+r*Math.sin(t)];
+      sillar([v(radio,a),v(extremo,a),v(extremo,b),v(radio,b)],i===7 ? .94 : .65+rand()*.13);
+    }
+    for (const lado of [-1,1]) {
+      for (let i=0;i<5;i++) {
+        const x = lado*radio, borde = x+lado*(i===4 ? .96 : .78);
+        const y = i*arranque/5, fin = y+arranque/5-.091;
+        sillar([[x,y],[borde,y],[borde,fin],[x,fin]],i===4 ? .95 : .72);
+      }
+      const x = bx+lado*(radio+.35), z = bz-1.06;
+      const copa = new THREE.Mesh(new THREE.CylinderGeometry(.23,.11,.32,12),maderaOscura);
+      copa.position.set(x,S.alto+2.61,z);
+      grupo.add(copa);
+      const llama = crearFuego(grupo,x,S.alto+2.76,z,{tam:.59,luz:0,chispas:12});
+      animables.push((t,dt)=>llama.animar(t,dt ?? 1/60));
+    }
+    const arco = new THREE.Mesh(mergeGeometries(bloques),basalto);
+    arco.position.set(bx,S.alto,bz);
+    arco.rotation.y = giroBoca;
+    grupo.add(arco);
+    const luz = new THREE.PointLight(0xff9f50,19,8);
+    luz.position.set(bx,S.alto+3,bz-2.2);
+    grupo.add(luz);
+    animables.push(t=>{ luz.intensity = 19+1.5*Math.sin(11*t)+Math.sin(23*t); });
     for (const [lado, alto] of [[-1, 2.6], [1, 2.2]]) {
       const [rx, rz] = punto(S.r1 - 1.6, datos.boca.theta + lado * (datos.boca.ancho / 2 + 1.1) / S.r1);
       await poner('rocas_volcanicas', rx, rz, { alto, giro: lado * 1.3, colision: 0.6, ocultar: ['liquen', 'pasto'] });
     }
     obstaculos.push({ x: bx, z: bz + 0.4, r: 0.1 });
   }
-  // La bajada al piso 3: boca grande, oscura, con luz azul que viene de adentro (todo allá abajo brilla).
+  // La bajada al piso 3 (El Laberinto): boca grande de bloques de piedra, como lo de adentro (ver más abajo).
   let zonaBajada = null;
   if (BA) {
     const giro = BA.theta + Math.PI, B = BA.boca;
-    const arcoBoca = (a, h) => {
-      const sh = new THREE.Shape();
-      sh.moveTo(-a / 2, 0); sh.lineTo(-a / 2, h - a / 2); sh.absarc(0, h - a / 2, a / 2, Math.PI, 0, true); sh.lineTo(a / 2, 0); sh.closePath();
-      return new THREE.ShapeGeometry(sh, 12);
-    };
     // La boca va 2 m por delante del acantilado: la grilla de 1 m dibuja la cara vertical como dientes de
     // sierra que, si la boca va pegada, se asoman por el hueco. El marco tiene grosor y se mete en la roca.
     const FRENTE = BA.base - 2;
@@ -640,57 +744,115 @@ export async function crearVolcan(escena, datos) {
       grupo.add(m);
       return m;
     };
+    // Entrada con el aspecto de lo de adentro (pedido 14-12): marco y túnel de bloques de piedra gris azulada, un arco
+    // de piedra clara con su clave, dos columnas con antorchas, luz de fuego cálida y, al fondo del hueco, la galería
+    // de bloques que baja (pintada en código). Delante, bloques caídos y una pila de calaveras.
+    const matBloque = materialBloques(), matClaro = materialBloques({ clara: true });
+    const arcoLleno = (a, h) => { const sh = new THREE.Shape(); sh.moveTo(-a / 2, 0); sh.lineTo(-a / 2, h - a / 2); sh.absarc(0, h - a / 2, a / 2, Math.PI, 0, true); sh.lineTo(a / 2, 0); sh.closePath(); return sh; };
+    const agujero = (a, h) => { const p = new THREE.Path(); p.moveTo(-a / 2, 0); p.lineTo(-a / 2, h - a / 2); p.absarc(0, h - a / 2, a / 2, Math.PI, 0, true); p.lineTo(a / 2, 0); p.closePath(); return p; };
     {
-      const a = B.ancho + 2.4, h = B.alto + 1.6, sh = new THREE.Shape(), hueco = new THREE.Path();
-      sh.moveTo(-a / 2, 0); sh.lineTo(-a / 2, h - a / 2); sh.absarc(0, h - a / 2, a / 2, Math.PI, 0, true); sh.lineTo(a / 2, 0); sh.closePath();
-      hueco.moveTo(-B.ancho / 2, 0); hueco.lineTo(-B.ancho / 2, B.alto - B.ancho / 2);
-      hueco.absarc(0, B.alto - B.ancho / 2, B.ancho / 2, Math.PI, 0, true); hueco.lineTo(B.ancho / 2, 0); hueco.closePath();
-      sh.holes.push(hueco);
-      const marco = new THREE.ExtrudeGeometry(sh, { depth: 2.6, bevelEnabled: false, curveSegments: 12 });
-      capa(marco, mat(0x3a302a, { flatShading: true, roughness: 1 }), FRENTE + 2.6, -0.3);   // de FRENTE+2,6 (dentro de la roca) a FRENTE
+      const sh = arcoLleno(B.ancho + 2.4, B.alto + 1.6);
+      sh.holes.push(agujero(B.ancho, B.alto));
+      const marco = new THREE.ExtrudeGeometry(sh, { depth: 2.6, bevelEnabled: false, curveSegments: 16 });
+      capa(marco, matBloque, FRENTE + 2.6, -0.3);   // de FRENTE+2,6 (dentro de la roca) a FRENTE: por dentro es el túnel
+      // El arco de piedra clara que enmarca el hueco, un poco salido hacia afuera, y su clave arriba.
+      const anillo = arcoLleno(B.ancho + 1.3, B.alto + 0.65);
+      anillo.holes.push(agujero(B.ancho, B.alto));
+      capa(new THREE.ExtrudeGeometry(anillo, { depth: 0.5, bevelEnabled: false, curveSegments: 18 }), matClaro, FRENTE + 0.08, -0.3);
+      capa(new THREE.BoxGeometry(1.1, 1.5, 0.75), matClaro, FRENTE - 0.25, B.alto + 0.05);
     }
-    capa(arcoBoca(B.ancho, B.alto), new THREE.MeshBasicMaterial({ color: 0x05070a }), FRENTE + 0.4);
-    capa(arcoBoca(B.ancho * 0.5, B.alto * 0.55), new THREE.MeshBasicMaterial({ color: 0x0c3348 }), FRENTE + 0.35);
-    const lz = document.createElement('canvas'); lz.width = lz.height = 128;
-    const g = lz.getContext('2d');
-    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(150,240,255,0.95)'); gr.addColorStop(0.35, 'rgba(60,170,235,0.5)'); gr.addColorStop(1, 'rgba(20,60,140,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-    const resplandor = capa(new THREE.PlaneGeometry(B.ancho * 0.85, B.alto * 0.75), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lz), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), FRENTE + 0.3, B.alto * 0.33);
-    animables.push((t) => { resplandor.material.opacity = 0.75 + Math.sin(t * 0.7) * 0.15; });
-    const luzAzul = new THREE.PointLight(0x5fd0ff, 60, 26, 2);
-    const [lx2, lz2] = punto(BA.base - 3, BA.theta);
-    luzAzul.position.set(lx2, yBase + 2.5, lz2);
-    grupo.add(luzAzul);
-    // Hongos que brillan a los dos lados de la entrada.
-    const matSombrero = mat(0x2a6f8a, { emissive: 0x2fc4e8, emissiveIntensity: 1.1 });
-    const matPie = mat(0xcfe6ea, { emissive: 0x2a5a66 });
-    for (let k = 0; k < 14; k++) {
-      const lado = k % 2 ? 1 : -1, s = lado * (B.ancho / 2 + 1.6 + azar() * 4.5), r = FRENTE - 0.3 - azar() * 4;
+    // Al fondo del hueco: la galería que baja, pintada (arcos que se achican y bajan hacia una luz de fuego lejana).
+    {
+      const lz = document.createElement('canvas'); lz.width = 256; lz.height = 288;
+      const g = lz.getContext('2d');
+      g.fillStyle = '#040405'; g.fillRect(0, 0, 256, 288);
+      const fuga = [128, 262], N = 11;
+      const anillo = (k) => {
+        const t = k / N, e = 1 - 0.9 * Math.pow(t, 0.75);
+        return { w: 256 * e, h: 288 * e, cx: fuga[0] + (128 - fuga[0]) * e, base: fuga[1] + (288 - fuga[1]) * e, t };
+      };
+      const trazo = (r) => { const a = r.w / 2; g.beginPath(); g.moveTo(r.cx - a, r.base); g.lineTo(r.cx - a, r.base - (r.h - a)); g.arc(r.cx, r.base - (r.h - a), a, Math.PI, 0); g.lineTo(r.cx + a, r.base); };
+      for (let k = 0; k < N; k++) {
+        const r = anillo(k), luz = Math.pow(r.t, 1.6);
+        trazo(r); g.closePath();
+        const c = [24 + 120 * luz, 26 + 62 * luz, 32 + 10 * luz].map(Math.round);
+        g.fillStyle = `rgb(${c})`; g.fill();
+        trazo(r); g.strokeStyle = `rgba(10,10,12,${0.9 - 0.4 * r.t})`; g.lineWidth = Math.max(1, 5 * (1 - r.t)); g.stroke();
+        // juntas de las dovelas y los escalones (líneas claras en el piso)
+        const s = anillo(k + 1);
+        g.strokeStyle = `rgba(0,0,0,${0.5 - 0.3 * r.t})`; g.lineWidth = 1;
+        for (let q = 1; q < 6; q++) {
+          const ang = Math.PI + (q / 6) * Math.PI, a1 = r.w / 2, a2 = s.w / 2;
+          g.beginPath(); g.moveTo(r.cx + Math.cos(ang) * a1, r.base - (r.h - a1) + Math.sin(ang) * a1); g.lineTo(s.cx + Math.cos(ang) * a2, s.base - (s.h - a2) + Math.sin(ang) * a2); g.stroke();
+        }
+        g.strokeStyle = `rgba(${120 + 100 * luz},${90 + 50 * luz},60,${0.35 + 0.3 * luz})`; g.lineWidth = Math.max(1, 3 * (1 - r.t));
+        g.beginPath(); g.moveTo(r.cx - r.w / 2 + 2, r.base - 1); g.lineTo(r.cx + r.w / 2 - 2, r.base - 1); g.stroke();
+      }
+      const gr = g.createRadialGradient(fuga[0], fuga[1] - 10, 0, fuga[0], fuga[1] - 10, 60);
+      gr.addColorStop(0, 'rgba(255,170,90,0.85)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 288);
+      const sombra = g.createLinearGradient(0, 0, 0, 288);   // arriba más negro: la boca da sombra
+      sombra.addColorStop(0, 'rgba(0,0,0,0.75)'); sombra.addColorStop(0.55, 'rgba(0,0,0,0.15)'); sombra.addColorStop(1, 'rgba(0,0,0,0.35)');
+      g.fillStyle = sombra; g.fillRect(0, 0, 256, 288);
+      const tex = new THREE.CanvasTexture(lz); tex.colorSpace = THREE.SRGBColorSpace;
+      const geo = new THREE.ShapeGeometry(arcoLleno(B.ancho, B.alto), 16);
+      const p = geo.attributes.position, uv = geo.attributes.uv;
+      for (let k = 0; k < p.count; k++) uv.setXY(k, p.getX(k) / B.ancho + 0.5, p.getY(k) / B.alto);
+      capa(geo, new THREE.MeshBasicMaterial({ map: tex }), FRENTE + 0.45);   // no más adentro: desde FRENTE+1 la grilla ya sube al acantilado
+    }
+    // Umbral de piedra clara a la entrada.
+    capa(new THREE.BoxGeometry(B.ancho + 0.4, 0.3, 0.7), matClaro, FRENTE + 0.1, 0.05);
+    // Dos columnas con antorchas a los lados.
+    const hierro = mat(0x2b2a2c, { roughness: 0.55, metalness: 0.5, flatShading: false });
+    const matHalo = new THREE.SpriteMaterial({ map: chispaRedonda(), color: 0xffa050, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const lado of [-1, 1]) {
+      const s = lado * (B.ancho / 2 + 1.55), r = FRENTE - 0.55, th = BA.theta + s / r;
+      const [cx, cz] = punto(r, th);
+      const alto = 5.4, col = new THREE.Group();
+      const fuste = new THREE.Mesh(new THREE.BoxGeometry(1.1, alto, 1.1), matClaro);
+      fuste.position.y = alto / 2;
+      const capitel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.4, 1.4), matClaro);
+      capitel.position.y = alto + 0.2;
+      const basa = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 1.4), matClaro);
+      basa.position.y = 0.17;
+      const soporte = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.5), hierro);
+      soporte.position.set(0, 3.05, 0.75);
+      const copa = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.08, 0.18, 8), hierro);
+      copa.position.set(0, 3.15, 1.0);
+      col.add(fuste, capitel, basa, soporte, copa);
+      col.position.set(cx, alturaLocal(cx, cz) - 0.1, cz);
+      col.rotation.y = giro;   // +z de la columna hacia el centro del cráter
+      grupo.add(col);
+      obstaculos.push({ x: cx, z: cz, r: 0.85 });
+      col.updateMatrixWorld(true);
+      const punta = new THREE.Vector3(0, 3.2, 1.0).applyMatrix4(col.matrix);
+      const fuego = crearFuego(grupo, punta.x, punta.y, punta.z, { tam: 0.5, luz: 0, chispas: 10 });
+      animables.push((t, dt) => fuego.animar(t, dt ?? 1 / 60));
+      const halo = new THREE.Sprite(matHalo);
+      halo.scale.setScalar(2.2);
+      halo.position.set(punta.x, punta.y + 0.35, punta.z);
+      grupo.add(halo);
+    }
+    // Una sola luz, cálida, delante de la boca (como las antorchas de adentro).
+    const luzFuego = new THREE.PointLight(0xff9a48, 55, 24, 1.8);
+    const [lx2, lz2] = punto(FRENTE - 2.6, BA.theta);
+    luzFuego.position.set(lx2, yBase + 3.2, lz2);
+    grupo.add(luzFuego);
+    animables.push((t) => { luzFuego.intensity = 55 * (0.92 + 0.06 * Math.sin(t * 9.3) + 0.04 * Math.sin(t * 21.7)); });
+    // Bloques caídos y una pila de calaveras delante de la entrada.
+    for (let k = 0; k < 9; k++) {
+      const lado = k % 2 ? 1 : -1, s = lado * (B.ancho / 2 + 2.6 + azar() * 4.5), r = FRENTE - 0.8 - azar() * 4.5;
       const [hx, hz] = punto(r, BA.theta + s / r);
-      const alto = 0.4 + azar() * (k < 4 ? 2.2 : 1.0), radio = alto * (0.35 + azar() * 0.2);
-      const hongo = new THREE.Group();
-      const pie = new THREE.Mesh(new THREE.CylinderGeometry(radio * 0.22, radio * 0.32, alto, 6), matPie);
-      pie.position.y = alto / 2;
-      const sombrero = new THREE.Mesh(new THREE.SphereGeometry(radio, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), matSombrero);
-      sombrero.scale.y = 0.55; sombrero.position.y = alto * 0.97;
-      hongo.add(pie, sombrero);
-      hongo.position.set(hx, alturaLocal(hx, hz) - 0.05, hz);
-      hongo.rotation.set((azar() - 0.5) * 0.25, azar() * 6, (azar() - 0.5) * 0.25);
-      grupo.add(hongo);
-      if (alto > 1.2) obstaculos.push({ x: hx, z: hz, r: radio * 0.35 + 0.1 });
+      const w = 0.5 + azar() * 0.7, bloque = new THREE.Mesh(new THREE.BoxGeometry(w, w * (0.55 + azar() * 0.3), w * (0.7 + azar() * 0.5)), k % 3 ? matBloque : matClaro);
+      bloque.position.set(hx, alturaLocal(hx, hz) + w * 0.2, hz);
+      bloque.rotation.set((azar() - 0.5) * 0.5, azar() * 6, (azar() - 0.5) * 0.4);
+      grupo.add(bloque);
+      if (w > 0.85) obstaculos.push({ x: hx, z: hz, r: w * 0.55 });
     }
-    // Motas de luz que salen de la cueva y flotan.
-    const [mx2, mz2] = punto(FRENTE - 0.2, BA.theta);
-    particulas(34, 0x8fefff, (i, t, [a, b, c], pos, alfa, tam) => {
-      const e = (t * (0.05 + c * 0.04) + a) % 1;
-      const ang = BA.theta + Math.PI + (b - 0.5) * 2.2, d = e * 14;
-      pos[i * 3] = mx2 + Math.sin(ang) * d + Math.sin(t * 0.9 + a * 9) * 0.6;
-      pos[i * 3 + 1] = yBase + 0.6 + b * B.alto * 0.8 + Math.sin(t * 1.3 + c * 7) * 0.5;
-      pos[i * 3 + 2] = mz2 + Math.cos(ang) * d + Math.cos(t * 0.8 + b * 9) * 0.6;
-      alfa[i] = Math.sin(e * Math.PI) * (0.6 + 0.4 * Math.sin(t * 5 + a * 20));
-      tam[i] = 0.18 + c * 0.2;
-    });
+    {
+      const [kx, kz] = punto(FRENTE - 1.4, BA.theta + (B.ancho / 2 + 0.3) / FRENTE);
+      await poner('calaveras', kx, kz, { alto: 0.6, giro: 2.1, colision: 0.7 });
+    }
     // No se cruza el hueco caminando (detrás no hay túnel): para bajar se usa la zona de enfrente.
     for (let s = -(B.ancho / 2 + 1.2); s <= B.ancho / 2 + 1.2; s += 1) {
       const [ox, oz] = punto(FRENTE + 0.7, BA.theta + s / FRENTE);
@@ -755,15 +917,9 @@ export async function crearVolcan(escena, datos) {
     const colgante = new THREE.Group();
     colgante.position.set(lx, S.alto + 0.02, lz);
     const caida = S.alto - T.alto;
-    const baja = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3((fx - lx) * 0.15, -0.6, (fz - lz) * 0.15),
-      new THREE.Vector3((fx - lx) * 0.5, -caida * 0.5, (fz - lz) * 0.5),
-      new THREE.Vector3((fx - lx) * 0.9, -caida + 0.4, (fz - lz) * 0.9),
-    ]);
-    colgante.add(new THREE.Mesh(new THREE.TubeGeometry(baja, 30, 0.035, 5), cuerdaMat));
+    const baja = new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(fx-lx, -caida+0.12, fz-lz));
+    colgante.add(new THREE.Mesh(new THREE.TubeGeometry(baja, 1, 0.035, 12), cuerdaMat));
     grupo.add(colgante);
-    animables.push((t) => { colgante.rotation.x = Math.sin(t * 0.8) * 0.012; colgante.rotation.z = Math.cos(t * 0.63) * 0.01; });
     for (let k = 0; k < 3; k++) {
       const rollo = new THREE.Mesh(new THREE.TorusGeometry(0.28 - k * 0.03, 0.05, 5, 12), cuerdaMat);
       rollo.rotation.x = Math.PI / 2;
@@ -799,7 +955,9 @@ export async function crearVolcan(escena, datos) {
     const d = Math.hypot(x1 - x0, z1 - z0);
     if (h1 - h0 > Math.max(0.08, d * PENDIENTE_MAX)) return 'pared';     // demasiado empinado para subir
     if (h1 > h0 - 0.02 && pendienteLocal(x1, z1) > PIE_MAX) return 'pared';   // ni para cruzarlo de lado: ahí se resbala
-    if (AG - h1 > PROFUNDO && h1 < h0) return 'agua';                    // agua más honda que la cintura
+    // Agua más honda que la cintura, solo dentro de un lago: las lomas del fondo bajan hasta ~1,9 m bajo el nivel del
+    // agua en pasto seco, y ahí avisaba «el agua es muy honda» sin agua a la vista (reporte del dueño, 14-12).
+    if (AG - h1 > PROFUNDO && h1 < h0 && lagoEn(x1, z1) < 1.12) return 'agua';
     return null;
   }
   let alBorde = null;
@@ -895,12 +1053,12 @@ export async function crearVolcan(escena, datos) {
     transitableLocal,   // (x0, z0, h0, x1, z1) → null si se puede dar ese paso, o 'pared' / 'agua'
     gradiente: (x, z) => gradienteLocal(x - O.x, z - O.z),   // [dh/dx, dh/dz] en el mundo
     pendienteLocal, PIE_MAX,
-    cuerda: { arriba: zonas.cuerdaArriba, abajo: zonas.cuerdaAbajo, borde: W(lx, S.alto, lz), largo: S.alto - T.alto },
+    cuerda: { arriba: zonas.cuerdaArriba, abajo: zonas.cuerdaAbajo, borde: W(lx, S.alto, lz), largo: S.alto - T.alto, desvio: Math.hypot(fx-lx, fz-lz) },
     nivelAgua: AG + O.y,
     ambiente: datos.ambiente,
     escalaParticulas: escalaPx,   // = alto de la ventana / (2·tan(fov/2)); el que dibuja lo ajusta al cambiar el tamaño
     cuenta: { arboles: arboles.length, especies: Object.fromEntries(Object.entries(porEspecie).map(([k, v]) => [k, v.length])) },
     set alBorde(fn) { alBorde = fn; },
-    actualizar(t, dt) { uT.value = t; for (const f of animables) f(t, dt); },
+    actualizar(t, dt, pisadores) { uT.value = t; pradera.actualizar(t, pisadores); for (const f of animables) f(t, dt); },
   };
 }

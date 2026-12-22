@@ -1,4 +1,4 @@
-// Piso 3, «La Sima» (datos en datos/pisos/piso3.js): una cueva enorme y alta que baja en 3 niveles, toda luminosa.
+// Piso 4, «La Sima» (datos en datos/pisos/piso4.js; hasta el 14-12 era el piso 3): una cueva enorme y alta que baja en 3 niveles, toda luminosa.
 // Vive en z ≈ −1400, lejos del volcán (z ≈ −700): como con la isla, la zona de cada jugador sale de su posición.
 // Devuelve lo mismo que crearVolcan (grupo, O, zonas, obstaculos, limitarPos, limitarCamara, lugar, altura, alturaLocal,
 // transitableLocal, gradiente, pendienteLocal, PIE_MAX, ambiente, escalaParticulas, cuenta, actualizar) y además:

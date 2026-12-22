@@ -1,0 +1,4 @@
+Alegreya y Alegreya Sans, de Juan Pablo del Peral (Huerta Tipográfica). Licencia SIL Open Font License 1.1: se pueden
+usar, incluir y vender dentro del juego (no se vende la letra sola). Las licencias van en esta carpeta.
+Bajadas el 22-12-2026 de https://github.com/google/fonts (ofl/alegreya y ofl/alegreyasans).
+Lo que usa el juego es vendor/fuentes/*.woff2: las mismas letras, solo con los caracteres del español (fonttools subset).

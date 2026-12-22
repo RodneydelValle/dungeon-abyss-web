@@ -1,6 +1,7 @@
 // Creador de personaje: vista 3D que gira con el mouse y panel para elegir cuerpo, piel, ojos, pelo, ropa y armas.
-// Cada cambio se ve al instante en el personaje. Las prendas que todavía no tienes se pueden PROBAR (se ven puestas),
-// pero al terminar vuelves con lo que tienes: todos llegan a la isla con harapos (regla del juego).
+// Cada cambio se ve al instante en el personaje. Hay tres estilos: el héroe (22-12, el que sale al entrar; se le eligen
+// los colores), el Aventurero (todo lo suyo se elige libre) y el clásico. En el clásico, las prendas que todavía no tienes se pueden PROBAR (se ven puestas),
+// pero al terminar vuelves con lo que tienes.
 // Uso: const c = await crearCreador(contenedor, { tiene }); c.abrir(codigo, { alListo(codigo) {}, alCancelar() {} });
 import * as THREE from 'three';
 import { crearAvatar } from './avatar.js';
@@ -8,8 +9,10 @@ import { precargarHumanos } from './personaje_modular.js';
 import { armaPorId, PUNOS } from '../datos/recetas.js';
 import {
   CUERPOS, PIELES, OJOS, PEINADOS, COLORES_PELO, BARBAS, CEJAS, ROSTROS, TRAJES, RANURAS, PRENDAS, ORIGEN_TEXTO, ROPA_INICIAL,
-  decodificar, codificar, limpiar,
+  decodificar, codificar, limpiar, aparienciaPorDefecto,
 } from '../datos/apariencia.js';
+import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES, PEINADOS_P, EXPRESIONES, DETALLES, PIEZAS_P, protagonistaPorDefecto } from '../datos/protagonista.js';
+import { heroePorDefecto } from '../datos/heroe.js';
 
 const ARMAS_PROBADOR = [
   { id: 'punos', nombre: 'Puños' }, { id: 'garrote', nombre: 'Garrote de raíz' }, { id: 'daga', nombre: 'Daga de colmillo' },
@@ -51,6 +54,8 @@ const CSS = `
 #creador .ficha.activo { opacity: 1; box-shadow: 0 0 10px rgba(255,210,120,0.45); }
 #creador .ficha small { display: block; font-size: 11px; color: #b8a88e; letter-spacing: 0; }
 #creador .ficha.ajena small { color: #e8b86a; }
+#creador .estilos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#creador .estilos .ficha { padding: 11px 14px; font-size: 15px; }
 #creador .nombre-sel { font-size: 12.5px; color: #e9dcc4; margin-top: 6px; min-height: 16px; }
 #creador .pie { display: flex; gap: 8px; align-items: center; padding: 12px 22px 16px; border-top: 1px solid rgba(233,182,92,0.25); }
 #creador .pie .espacio { flex: 1; }
@@ -90,27 +95,30 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   renderer.setClearColor(0x000000, 0);
   const escena = new THREE.Scene();
   const camara = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
-  escena.add(new THREE.HemisphereLight(0xfff0dc, 0x3a2a30, 1.5));
+  escena.add(new THREE.HemisphereLight(0xf2ecff, 0x3a2a30, 1.4));
   const sol = new THREE.DirectionalLight(0xfff4e0, 2.3); sol.position.set(1.8, 3.5, 2.6); escena.add(sol);
-  const contra = new THREE.DirectionalLight(0x9fc4ff, 1.4); contra.position.set(-2.5, 2.2, -2.5); escena.add(contra);
+  // Borde cálido a los lados por atrás, como en la imagen del protagonista.
+  for (const [x, i] of [[-2.6, 1.7], [2.6, 0.9]]) { const contra = new THREE.DirectionalLight(0xff9a5c, i); contra.position.set(x, 1.9, -2.2); escena.add(contra); }
   const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.06, 40), new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 }));
   disco.position.y = -0.03; escena.add(disco);
   const anillo = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.012, 6, 60), new THREE.MeshBasicMaterial({ color: 0xe9b65c }));
   anillo.rotation.x = Math.PI / 2; anillo.position.y = 0.002; escena.add(anillo);
 
   await precargarHumanos();
-  let av = await crearAvatar(escena, 'qh', {});
+  let av = await crearAvatar(escena, '', {});
   av.colocar(new THREE.Vector3(0, 0, 0), 0);
   av.reproducir('Unarmed_Idle');
 
   // Cámara: gira alrededor del personaje; en Cara y Pelo se acerca a la cabeza.
-  const cam = { giro: 0.35, dist: 3.4, alto: 0.95, meta: { dist: 3.4, alto: 0.95 } };
-  function encuadre(cerca) { cam.meta = cerca ? { dist: 1.15, alto: 1.55 } : { dist: 3.4, alto: 0.95 }; }
+  // El protagonista va un poco más lejos y más arriba: lleva el pelo alto y se cortaba.
+  const LEJOS = { dist: 3.4, alto: 0.95 }, CERCA = { dist: 1.15, alto: 1.55 }, LEJOS_P = { dist: 4.7, alto: 0.97 }, CERCA_P = { dist: 1.5, alto: 1.63 };
+  const cam = { giro: 0.35, ...LEJOS_P, meta: { ...LEJOS_P } };
+  function encuadre(cerca) { cam.meta = { ...(ap.estilo ? (cerca ? CERCA_P : LEJOS_P) : cerca ? CERCA : LEJOS) }; }
   let arrastre = null;
   lienzo.addEventListener('pointerdown', (e) => { arrastre = { x: e.clientX, g: cam.giro }; lienzo.setPointerCapture(e.pointerId); });
   lienzo.addEventListener('pointermove', (e) => { if (arrastre) cam.giro = arrastre.g - (e.clientX - arrastre.x) * 0.01; });
   lienzo.addEventListener('pointerup', () => { arrastre = null; });
-  lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.meta.dist = Math.max(0.9, Math.min(4.5, cam.meta.dist * (e.deltaY > 0 ? 1.1 : 0.9))); cam.meta.alto = cam.meta.dist < 1.6 ? 1.55 : 0.95; }, { passive: false });
+  lienzo.addEventListener('wheel', (e) => { e.preventDefault(); cam.meta.dist = Math.max(0.9, Math.min(5.5, cam.meta.dist * (e.deltaY > 0 ? 1.1 : 0.9))); cam.meta.alto = (cam.meta.dist < 1.8 ? (ap.estilo ? CERCA_P : CERCA) : ap.estilo ? LEJOS_P : LEJOS).alto; }, { passive: false });
   function tam() {
     const r = lienzo.parentElement.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -120,9 +128,9 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   new ResizeObserver(tam).observe(lienzo.parentElement);
 
   // ---------- estado ----------
-  let ap = decodificar('qh'), pestana = 'cuerpo', pose = 'quieto', arma = 'punos', abierto = false, cb = {};
+  let ap = decodificar(''), pestana = 'cuerpo', pose = 'quieto', arma = 'punos', abierto = false, cb = {};
   let tAtaque = 0, cambiando = Promise.resolve(), congelado = false;
-  const ajenas = () => Object.values(ap.ropa).filter((id) => id && !tiene(id));
+  const ajenas = () => Object.values(ap.ropa || {}).filter((id) => id && !tiene(id));
 
   function animar() {
     const armado = arma !== 'punos';
@@ -170,11 +178,54 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   const grupo = (titulo, ...hijos) => { const g = el('div', 'grupo'); g.appendChild(el('h3', null, titulo)); hijos.forEach((h) => h && g.appendChild(h)); return g; };
   const nombreSel = (t) => el('div', 'nombre-sel', t);
 
+  // Cada estilo recuerda lo último que llevaba, para ir y volver sin perderlo.
+  const guardado = {}, estiloDe = (a) => a.estilo || 'clasico';
+  function cambiarEstilo(id) {
+    guardado[estiloDe(ap)] = ap;
+    const b = guardado[id];
+    ap = b && (id === 'heroe' || b.sexo === ap.sexo) ? b : id === 'heroe' ? heroePorDefecto() : id === 'protagonista' ? protagonistaPorDefecto(ap.sexo) : aparienciaPorDefecto(ap.sexo);
+    encuadre(false); aplicar();
+  }
+  // Panel del protagonista (las listas están en datos/protagonista.js).
+  function pintarProtagonista(pon) {
+    const con = (l) => l.map((x, i) => ({ ...x, i })), color = (x) => x.color;
+    const lista = (titulo, l, campo) => panel.appendChild(grupo(titulo, fichas(con(l), (x) => x.i === ap[campo], (x) => pon({ [campo]: x.i }))));
+    const paleta = (titulo, l, campo, de = color) => panel.appendChild(grupo(titulo, muestras(l, ap[campo], de, (i) => pon({ [campo]: i })), nombreSel(l[ap[campo]].nombre)));
+    if (ap.estilo === 'heroe') {   // el héroe tiene su cara, su pelo y su ropa: se le cambian los colores
+      if (pestana === 'cuerpo') paleta('Color de piel', PIELES_P, 'piel');
+      else if (pestana === 'cara') paleta('Color de ojos', OJOS, 'ojos', (x) => `radial-gradient(circle at 50% 50%, #111 0 22%, ${x.color} 24% 62%, #f3ece2 64%)`);
+      else if (pestana === 'pelo') paleta('Color de pelo', COLORES_PELO, 'colorPelo');
+      else if (pestana === 'ropa') { paleta('Túnica', TUNICAS, 'tunica'); paleta('Bufanda', PANOS, 'pano'); paleta('Cuero <small>(botas, correas, guantes)</small>', CUEROS, 'cuero'); paleta('Metal <small>(hombreras y rodilleras)</small>', METALES, 'metal'); }
+      return;
+    }
+    if (pestana === 'cuerpo') {
+      // Al cambiar de cuerpo, si llevaba el peinado de partida pasa al del otro (si eligió uno, se queda con ese).
+      panel.appendChild(grupo('Cuerpo', fichas(Object.entries(CUERPOS).map(([id, c]) => ({ id, nombre: c.nombre })), (x) => x.id === ap.sexo,
+        (x) => pon({ sexo: x.id, peinado: ap.peinado === protagonistaPorDefecto(ap.sexo).peinado ? protagonistaPorDefecto(x.id).peinado : ap.peinado }))));
+      paleta('Color de piel', PIELES_P, 'piel');
+    } else if (pestana === 'cara') {
+      lista('Expresión <small>(en el juego cambia sola al pelear)</small>', EXPRESIONES, 'expresion');
+      paleta('Color de ojos', OJOS, 'ojos', (x) => `radial-gradient(circle at 50% 50%, #111 0 22%, ${x.color} 24% 62%, #f3ece2 64%)`);
+      lista('Detalle', DETALLES, 'detalle');
+    } else if (pestana === 'pelo') {
+      lista('Peinado', PEINADOS_P, 'peinado');
+      paleta('Color de pelo <small>(también cejas)</small>', COLORES_PELO, 'colorPelo');
+    } else if (pestana === 'ropa') {
+      panel.appendChild(grupo('Lo que llevas puesto <small>(toca para poner o sacar)</small>', fichas(PIEZAS_P, (x) => ap.piezas[x.id], (x) => pon({ piezas: { ...ap.piezas, [x.id]: !ap.piezas[x.id] } }))));
+      paleta('Túnica', TUNICAS, 'tunica'); paleta('Bufanda y capa', PANOS, 'pano'); paleta('Cuero <small>(botas, correas, brazales)</small>', CUEROS, 'cuero'); paleta('Metal <small>(hombreras y rodilleras)</small>', METALES, 'metal');
+    }
+  }
+
   function pintar() {
     raiz.querySelectorAll('.pestanas button').forEach((b) => b.classList.toggle('activo', b.dataset.p === pestana));
     raiz.querySelectorAll('.poses button').forEach((b) => b.classList.toggle('activo', b.dataset.pose === pose));
     panel.innerHTML = '';
     const pon = (cambio) => { Object.assign(ap, cambio); ap = limpiar(ap); aplicar(); };
+    if (pestana === 'cuerpo') {
+      const g = fichas([{ id: 'heroe', nombre: 'Héroe', nota: 'El protagonista del juego' }, { id: 'protagonista', nombre: 'Aventurero', nota: 'Hombre o mujer, a tu gusto' }, { id: 'clasico', nombre: 'Clásico', nota: 'Con ropa de campesino' }], (x) => x.id === estiloDe(ap), (x) => { if (x.id !== estiloDe(ap)) cambiarEstilo(x.id); }, (x) => ({ nota: x.nota }));
+      g.className = 'estilos'; panel.appendChild(grupo('Estilo', g));
+    }
+    if (ap.estilo) { pintarProtagonista(pon); if (pestana !== 'armas') return; }
     if (pestana === 'cuerpo') {
       // Al cambiar de cuerpo, las cejas pasan a las de ese cuerpo (se pueden cambiar en Cara).
       panel.appendChild(grupo('Cuerpo', fichas(Object.entries(CUERPOS).map(([id, c]) => ({ id, nombre: c.nombre })), (x) => x.id === ap.sexo, (x) => pon({ sexo: x.id, cejas: x.id === ap.sexo ? ap.cejas : (x.id === 'm' ? 1 : 0) }))));
@@ -210,6 +261,13 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   raiz.querySelectorAll('.poses button').forEach((b) => { b.onclick = () => { pose = b.dataset.pose; animar(); pintar(); }; });
   const azar = (n) => Math.floor(Math.random() * n);
   $('.azar').onclick = () => {
+    if (ap.estilo === 'heroe') { const al = (l) => azar(l.length); ap = limpiar({ ...ap, piel: azar(PIELES_P.length - 1), ojos: al(OJOS), colorPelo: al(COLORES_PELO), tunica: al(TUNICAS), pano: al(PANOS), cuero: al(CUEROS), metal: al(METALES) }); aplicar(); return; }
+    if (ap.estilo) {
+      const al = (l) => azar(l.length);
+      ap = limpiar({ ...ap, sexo: Math.random() < 0.5 ? 'h' : 'm', piel: azar(PIELES_P.length - 1), ojos: al(OJOS), peinado: azar(PEINADOS_P.length - (Math.random() < 0.85 ? 2 : 0)), colorPelo: al(COLORES_PELO), expresion: [0, 5, 5, 3][azar(4)],
+        detalle: Math.random() < 0.55 ? 0 : al(DETALLES), tunica: al(TUNICAS), pano: al(PANOS), cuero: al(CUEROS), metal: al(METALES), piezas: Object.fromEntries(PIEZAS_P.map((p) => [p.id, Math.random() < 0.85])) });
+      aplicar(); return;
+    }
     const sexo = Math.random() < 0.5 ? 'h' : 'm';
     // Peinados para ese cuerpo según `para` (datos/apariencia.js); la mujer a veces sale con uno corto de hombre.
     const peinados = PEINADOS.map((p, i) => ({ p, i })).filter(({ p }) => (p.para || 'hm').includes(sexo) || (sexo === 'm' && Math.random() < 0.15 && p.archivo)).map(({ i }) => i);
@@ -219,6 +277,7 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
   };
   // Al terminar: lo que se estaba probando y no tienes vuelve a la prenda de partida de esa ranura.
   function final() {
+    if (ap.estilo) return codificar(ap);
     const ropa = {};
     for (const r of RANURAS) { const id = ap.ropa[r.id]; if (id && tiene(id)) ropa[r.id] = id; else if (id && ROPA_INICIAL[r.id] && tiene(ROPA_INICIAL[r.id])) ropa[r.id] = ROPA_INICIAL[r.id]; }
     return codificar(limpiar({ ...ap, ropa }));
@@ -257,7 +316,7 @@ export async function crearCreador(padre = document.body, { tiene = (id) => PREN
     get abierto() { return abierto; },
     get avatar() { return av; }, camara: (giro, dist, alto) => { cam.giro = giro; cam.meta = { dist, alto }; cam.dist = dist; cam.alto = alto; },
     get apariencia() { return ap; },
-    elegir: (cambio) => { Object.assign(ap, cambio); ap = limpiar(ap); aplicar(); return cambiando; },   // para pruebas
+    elegir: (cambio) => { if (typeof cambio === 'string') ap = decodificar(cambio); else Object.assign(ap, cambio); ap = limpiar(ap); aplicar(); return cambiando; },   // para pruebas (cambios o un código)
     pestana: (p) => { pestana = p; encuadre(p === 'cara' || p === 'pelo'); pintar(); },
     pose: (p, a) => { if (a) { arma = a; av.equipar(a); } pose = p; animar(); pintar(); },
     listo: () => $('.listo').click(),

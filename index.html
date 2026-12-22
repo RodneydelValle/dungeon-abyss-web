@@ -47,13 +47,6 @@
   .stat .cab button { font-size: 13px; padding: 3px 12px; margin-left: 4px; }
   #pj-sub .hay { color: #e7d2ff; }
   #jugadores { margin-top: 8px; font-size: 13px; color: #cfe6ff; text-shadow: 0 1px 3px #000; line-height: 1.5; }
-  .perfil { display: flex; flex-direction: column; gap: 10px; align-items: center; margin: 4px 0 18px; }
-  .perfil input { pointer-events: auto; font: inherit; font-size: 16px; padding: 8px 12px; width: 260px; text-align: center; border-radius: 8px; border: 1px solid var(--borde); background: rgba(0,0,0,0.45); color: var(--tinta); }
-  #aspectos { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-  .aspecto { font-size: 14px; padding: 7px 14px; opacity: 0.6; }
-  #boton-personalizar { font-size: 15px; padding: 9px 22px; }
-  .aspecto.activo { opacity: 1; box-shadow: 0 0 10px rgba(255,210,120,0.4); }
-  .perfil .nota { font-size: 12px; color: #a99c86; }
   .invitar { margin: 16px auto 0; max-width: 470px; font-size: 13px; color: #cdbfa6; }
   .inv-tit { margin-bottom: 6px; color: var(--oro2); }
   .inv-fila { display: flex; gap: 6px; }
@@ -130,17 +123,12 @@
 
   .pantalla { position: fixed; inset: 0; overflow-y: auto; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10,8,10,0.55), rgba(5,4,6,0.92)); z-index: 5; }
   .pantalla .caja { text-align: center; max-width: 620px; padding: 30px 36px; margin: auto; }   /* margin auto: centrada, y si no cabe se desplaza en vez de cortarse */
-  .logo-juego { margin: -14px 0 2px; }
-  .logo-juego img { display: block; width: min(560px, 88vw, 57vh); height: auto; margin: 0 auto; filter: drop-shadow(0 6px 22px rgba(0,0,0,0.65)); }
   .pantalla h1 { margin: 0; font-size: 64px; font-weight: normal; color: var(--oro2); text-shadow: 0 4px 24px rgba(233,182,92,0.35); }
   .pantalla h2 { margin: 6px 0 22px; font-weight: normal; font-size: 18px; letter-spacing: 0.3em; color: #cdb89a; }
   .pantalla p { color: #d8ccb6; line-height: 1.6; }
-  .controles { display: grid; grid-template-columns: auto auto; gap: 6px 18px; justify-content: center; text-align: left; font-size: 14px; margin: 18px 0 26px; }
   button { pointer-events: auto; font: inherit; font-size: 17px; padding: 12px 30px; border-radius: 8px; border: 1px solid var(--oro); background: linear-gradient(#3a2a18, #22180e); color: var(--oro2); cursor: pointer; letter-spacing: 0.05em; }
   button:hover:not(:disabled) { filter: brightness(1.3); }
   button:disabled { opacity: 0.45; cursor: default; }
-  #carga { width: 260px; height: 6px; margin: 0 auto 18px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; }
-  #carga-relleno { height: 100%; width: 0; background: var(--oro); transition: width 0.2s; }
   .oculto { display: none !important; }
 
   .panel { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(4, 3, 4, 0.6); }
@@ -149,6 +137,10 @@
   .panel .sub { margin: 0 0 16px; color: #b8a88e; font-size: 14px; }
   #mesa-recetas, #tienda-cosas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; max-height: 62vh; overflow-y: auto; }
   #mesa-nota { color: #ffb36a; font-size: 14px; margin: -6px 0 12px; }
+  #destino-pisos { display: flex; flex-direction: column; gap: 10px; }
+  #destino-pisos button { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 12px 16px; font-size: 16px; }
+  #destino-pisos button .tecla { flex: none; }
+  #destino-pisos button small { display: block; color: #b8a88e; font-size: 13px; margin-top: 2px; }
   #mesa-nota:empty { display: none; }
   .receta.apagada { opacity: 0.5; }
   .receta button + button { margin-top: 6px; }
@@ -176,6 +168,8 @@
   #fundido { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.28s; z-index: 4; }
   #fundido.negro { opacity: 1; }
 </style>
+<link rel="stylesheet" href="src/interfaz.css">
+<link rel="stylesheet" href="src/portada.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
 </script>
@@ -199,7 +193,7 @@
   <div id="objetos"></div>
   <div id="aviso"></div>
   <div id="avisos-botin"></div>
-  <div id="ayuda">WASD caminar · Shift correr · Ratón mirar<br>Clic atacar · Clic derecho cubrirse · Ctrl esquivar · Espacio saltar<br>E usar / recoger / hablar · 1-6 armas<br>7 poción · 8 venda · G lanzar<br>Tab mochila · C personaje · Esc pausa</div>
+  <div id="ayuda"><span class="tecla">Esc</span> Pausa y controles</div>
   <div id="flash-dano"></div>
 </div>
 
@@ -222,6 +216,16 @@
   </div>
 </div>
 
+<!-- La puerta de la mazmorra (pedido 14-12): con más de un piso desbloqueado, pregunta a cuál bajar. -->
+<div id="panel-destino" class="panel oculto">
+  <div class="marco" style="width: min(720px, 94vw)">
+    <h2 class="titulo">¿A qué piso bajas?</h2>
+    <p class="sub">Los pisos a los que ya llegaste quedan abiertos desde esta puerta.</p>
+    <div id="destino-pisos"></div>
+    <div class="pie"><span><span class="tecla">1</span>–<span class="tecla">9</span> elegir · <span class="tecla">E</span> o <span class="tecla">Esc</span> para cerrar</span><button id="destino-cerrar">Quedarme aquí</button></div>
+  </div>
+</div>
+
 <div id="panel-personaje" class="panel oculto">
   <div class="marco">
     <h2 class="titulo">Tu personaje</h2>
@@ -232,37 +236,100 @@
   </div>
 </div>
 
-<div id="pantalla-inicio" class="pantalla">
-  <div class="caja">
-    <h1 class="logo-juego"><img src="imagenes/logo.webp" alt="Dungeon Abyss" width="1200" height="600"></h1>
-    <h2>ISLA MAREJADA</h2>
-    <p>Una marea bajísima destapó una mazmorra en el acantilado de la isla, y nadie ha bajado nunca. Llegas sin nada, como todos los que vienen a buscar trabajo con la Compañía. Habla con la gente del campamento, baja a la Hondura y vuelve con algo que vender.</p>
-    <div class="controles">
-      <span><span class="tecla">WASD</span></span><span>caminar (manteniendo Shift: correr, gasta estamina)</span>
-      <span><span class="tecla">Ratón</span></span><span>mirar alrededor</span>
-      <span><span class="tecla">Clic</span></span><span>atacar (el bastón lanza caminando y no gasta estamina)</span>
-      <span><span class="tecla">Clic derecho</span></span><span>mantenido: cubrirte con el arma (solo de frente, gasta estamina)</span>
-      <span><span class="tecla">Ctrl</span></span><span>esquivar rodando (solo el comienzo de la rodada te salva, calcula el momento)</span>
-      <span><span class="tecla">Espacio</span></span><span>saltar</span>
-      <span><span class="tecla">Tab</span></span><span>abrir y cerrar la mochila</span>
-      <span><span class="tecla">E</span></span><span>hablar · recoger · usar la mesa · entrar</span>
-      <span><span class="tecla">1 a 6</span></span><span>cambiar de arma (5 arco, 6 bastón)</span>
-      <span><span class="tecla">C</span></span><span>personaje: nivel y stats</span>
-      <span><span class="tecla">Esc</span></span><span>pausa</span>
-    </div>
-    <div class="perfil">
-      <input id="nombre" maxlength="18" placeholder="Tu nombre" autocomplete="off">
-      <div id="aspectos"></div>
-      <div class="nota">Cuerpo, piel, ojos, peinado y ropa. Solo cambia cómo te ves: no hay clases, las habilidades se ganan subiendo stats.</div>
-      <div class="nota">Tu avance se guarda con tu nombre: escribe el mismo para seguir donde quedaste.</div>
-    </div>
-    <div id="carga"><div id="carga-relleno"></div></div>
-    <button id="boton-empezar" disabled>Cargando…</button>
+<!-- La portada (22-12, imagen del dueño): estilos en src/portada.css y botones en src/portada.js. -->
+<div id="pantalla-inicio" class="pantalla portada">
+  <div class="portada-fondo" aria-hidden="true">
+    <i style="--x:14.35%;--y:20.2%;--t:25%"></i><i style="--x:17.9%;--y:78.1%;--t:25%;--r:-1.1s"></i><i style="--x:96.7%;--y:39.4%;--t:17%;--r:-2.3s"></i>
+    <i style="--x:37.1%;--y:58.2%;--t:9%;--r:-.6s"></i><i style="--x:46.7%;--y:58.4%;--t:9%;--r:-1.9s"></i><i style="--x:65.3%;--y:56%;--t:13%;--r:-.3s"></i><i style="--x:75.6%;--y:55.6%;--t:13%;--r:-2.7s"></i>
+    <i style="--x:3.6%;--y:92%;--t:15%;--r:-1.5s;--c:#4a7bff"></i>
+    <b style="--x:18%;--y:69%"></b><b style="--x:15%;--y:26%;--r:-3s"></b><b style="--x:28%;--y:74%;--r:-6s"></b><b style="--x:37%;--y:57%;--r:-1.5s"></b><b style="--x:47%;--y:58%;--r:-4.6s"></b><b style="--x:65%;--y:55%;--r:-7.4s"></b><b style="--x:75.6%;--y:54%;--r:-2.2s"></b><b style="--x:70%;--y:66%;--r:-5.3s"></b><b style="--x:96%;--y:38%;--r:-8.1s"></b><b style="--x:84%;--y:86%;--r:-3.8s"></b>
+  </div>
+  <div aria-hidden="true"><span class="portada-esquina"></span><span class="portada-esquina"></span><span class="portada-esquina"></span><span class="portada-esquina"></span></div>
+  <div class="portada-ui">
+    <nav class="portada-menu" aria-label="Menú">
+      <button id="menu-continuar" disabled><span>Continuar<small></small></span></button>
+      <button id="menu-nueva" disabled>Nueva Partida</button>
+      <button id="menu-cargar" disabled>Cargar Partida</button>
+      <button id="menu-ajustes">Ajustes</button>
+      <button id="menu-creditos">Créditos</button>
+      <button id="menu-salir">Salir</button>
+    </nav>
+    <main class="portada-centro">
+      <h1><img src="imagenes/logo.webp" alt="Dungeon Abyss" width="1200" height="600"></h1>
+      <h2><i></i>ISLA MAREJADA<i></i></h2>
+      <p class="portada-historia">Una marea bajísima destapó una mazmorra en el acantilado de la isla, y nadie ha bajado nunca. Llegas sin nada, como todos los que vienen a buscar trabajo con la Compañía. Habla con la gente del campamento, baja a la Hondura y vuelve con algo que vender.</p>
+      <div class="portada-embarque">
+        <input id="nombre" maxlength="18" placeholder="Aventurero" aria-label="Tu nombre" title="Tu nombre" autocomplete="off" spellcheck="false">
+        <div id="aspectos"><button id="boton-personalizar" disabled>Personalizar tu personaje</button></div>
+        <p class="nota">Cuerpo, piel, ojos, peinado y ropa. Solo cambia cómo te ves: no hay clases, las habilidades se ganan subiendo stats.</p>
+        <p class="nota" id="nota-nombre">Tu avance se guarda con tu nombre: escribe el mismo para seguir donde quedaste.</p>
+        <div class="portada-embarcar"><button id="boton-empezar" disabled>Cargando…</button><div id="carga"><div id="carga-relleno"></div></div></div>
+      </div>
+    </main>
+    <aside class="portada-controles">
+      <div>
+        <h3>Controles Básicos</h3>
+        <dl>
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Mover personaje</dd></div>
+          <div><dt><i class="raton mirar" title="Mover el ratón"></i></dt><dd>Mirar alrededor</dd></div>
+          <div><dt><i class="raton clic" title="Clic"></i></dt><dd>Atacar</dd></div>
+          <div><dt><i class="raton clic_derecho" title="Clic derecho"></i></dt><dd>Cubrirse (mantener)</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>Correr (gasta estamina)</dd></div>
+          <div><dt><kbd>Ctrl</kbd></dt><dd>Esquivar / Rodada</dd></div>
+          <div><dt><kbd>Espacio</kbd></dt><dd>Saltar</dd></div>
+          <div><dt><kbd>Tab</kbd></dt><dd>Abrir mochila</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Hablar / Interactuar</dd></div>
+          <div><dt><kbd>1 - 6</kbd></dt><dd>Cambiar de arma</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>Personaje / Estadísticas</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Pausa / Menú</dd></div>
+        </dl>
+      </div>
+    </aside>
     <div id="invitar" class="invitar"></div>
   </div>
 </div>
 
-<div id="pantalla-pausa" class="pantalla oculto"><div class="caja"><h1 class="titulo" style="font-size:42px">Pausa</h1><p>Jugando con amigos, el mundo sigue andando mientras estás en pausa.</p><button id="pausa-seguir">Seguir</button><div id="invitar-pausa" class="invitar"></div></div></div>
+<div id="pantalla-pausa" class="pantalla oculto">
+  <div class="caja" role="dialog" aria-labelledby="titulo-pausa">
+    <svg class="paisaje" viewBox="0 0 480 112" aria-hidden="true">
+      <defs>
+        <linearGradient id="cielo-pausa" x2="0" y2="1"><stop stop-color="#101d29"/><stop offset="1" stop-color="#43716c"/></linearGradient>
+        <radialGradient id="halo"><stop stop-color="#ffdf9b" stop-opacity=".45"/><stop offset="1" stop-color="#ffdf9b" stop-opacity="0"/></radialGradient>
+      </defs>
+      <path fill="url(#cielo-pausa)" d="M0 0H480V112H0Z"/>
+      <circle fill="url(#halo)" cx="240" cy="66" r="66"/>
+      <circle fill="#ffdf9f" cx="240" cy="60" r="27"/>
+      <g fill="#ffe2a3"><path id="estrella" d="M0-5 1-1 4 0 1 1 0 5-1 1-4 0-1-1Z" transform="translate(148 32)"/>
+        <path d="M315 21l1 5 4 1-4 1-1 5-1-5-4-1 4-1Z"/>
+        <circle cx="103" cy="22" r="1"/><circle cx="193" cy="45" r="1.3"/><circle cx="351" cy="43" r="1.2"/><circle cx="277" cy="18" r="1"/><circle cx="389" cy="15" r="1"/>
+      </g>
+      <path fill="#375457" d="M0 64 87 35 143 68 178 51 231 85 291 48 349 69 404 26 480 57V112H0Z"/>
+      <path fill="#1e363e" d="M0 20 55 53 92 48 160 87 192 72 228 92 265 80 293 83 348 47 388 62 453 27 480 38V112H0Z"/>
+      <path fill="#101b22" d="M0 38 25 41 57 72 115 78 143 95 195 101 232 96 264 99 309 92 346 81 389 76 421 58 459 48 480 24V112H0Z"/>
+      <path fill="#101b22" d="M87 83V54H84L93 43 102 54H99V83ZM78 74V63L82 57 86 63V74ZM393 84V51L398 46 403 51V84ZM405 80V39H402L411 27 420 39H417V80Z"/>
+      <path stroke="#ffd18a" stroke-width="2" d="M93 56v5m318-19v6m-13 6v4"/>
+    </svg>
+    <div class="contenido-pausa">
+      <div id="zona-pausa"></div>
+      <h1 class="titulo" id="titulo-pausa">Pausa</h1>
+      <button id="pausa-seguir">Continuar</button>
+      <details><summary>Controles</summary>
+        <div class="guia">
+          <b>WASD</b> Caminar <b>Ratón</b> Mirar
+          <b>Shift</b> Correr <b>Espacio</b> Saltar
+          <b>Clic</b> Atacar <b>Clic derecho</b> Cubrirse
+          <b>Ctrl</b> Esquivar <b>E</b> Interactuar
+          <b>1–6</b> Armas <b>G</b> Lanzar
+          <b>7</b> Poción <b>8</b> Venda
+          <b>Tab</b> Mochila <b>C</b> Personaje
+        </div>
+      </details>
+      <button id="pausa-ajustes">Ajustes</button>
+      <p>En multijugador, la partida continúa durante la pausa.</p>
+      <div id="invitar-pausa" class="invitar"></div>
+    </div>
+  </div>
+</div>
 <div id="fundido"></div>
 <div id="globos"></div>
 <div id="pantalla-muerte" class="pantalla oculto"><div class="caja"><h1 class="titulo" style="font-size:42px;color:#e57a6a">Te desmayaste</h1><p>La Compañía te trae de vuelta a la fogata del campamento. Lo que llevabas quedó en una bolsa donde caíste: búscala por su columna de luz. Las herramientas siguen contigo.</p></div></div>

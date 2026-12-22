@@ -16,7 +16,7 @@ export const ESQUIVA = {
   espera: 0.25,                   // después de terminar, cuánto falta para poder rodar otra vez
 };
 
-// Salto con Espacio (13-12). La altura es la misma que se supuso para armar La Sima (datos/pisos/piso3.js → salto):
+// Salto con Espacio (13-12). La altura es la misma que se supuso para armar La Sima (datos/pisos/piso4.js → salto):
 // si cambia, cambiarla allá también. Solo con los pies en el suelo (sin doble salto); en el aire no se rueda ni se
 // recoge. La caída se mide desde lo más alto del salto (datos/muerte.js → CAIDA: hasta 4 m no duele).
 export const SALTO = {

@@ -55,6 +55,7 @@ export function crearRemotos(escena, { alMorder, sueloEn } = {}) {
     r.meta.x = m.x; r.meta.y = y; r.meta.z = m.z; r.meta.yaw = m.yaw;
     if (r.vida !== m.vida || r.max !== m.max) { r.vida = m.vida; r.max = m.max; r.etq?.pintar(r.vida, r.max); }
     r.muerto = m.muerto;
+    r.cuerda = m.cuerda;
     if (r.av && !r.cargando) {
       if (m.arma !== r.arma) { r.arma = m.arma; r.av.equipar(m.arma); }
       if (!!m.luz !== !!r.luz) { r.luz = !!m.luz; r.av.antorcha(r.luz); }
@@ -82,7 +83,7 @@ export function crearRemotos(escena, { alMorder, sueloEn } = {}) {
       r.yaw += anguloHacia(r.yaw, r.meta.yaw) * k;
       r.av.colocar(r.pos, r.yaw, true, sueloEn ? Math.min(r.pos.y, sueloEn(r.pos)) : r.pos.y);
       r.av.mostrar(visible(r.pos));
-      r.av.actualizar(dt);
+      r.av.actualizar(dt, r.cuerda && { ...r.cuerda, resto: r.cuerda.resto + my - r.pos.y });
     }
   }
 

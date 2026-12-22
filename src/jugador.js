@@ -86,7 +86,10 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     const otroPasillo = (c) => { if (pj === null) return false; const pc = cueva.pasilloEn(c.pos.x, -c.pos.z); return pc !== null && pc !== pj; };
     // En la caldera (c.y = su suelo): ni la espada ni el arco apuntan a una criatura de otro peldaño.
     const otroPeldano = (c) => Math.abs((c.y ?? 0) - pos.y) > (g.proyectil ? 8 : 2.2);
-    criaturas = criaturas.filter((c) => !otroPasillo(c) && !otroPeldano(c));
+    // En el laberinto, tampoco a una que está al otro lado de un muro (cueva.vista lo trae el mundo de main.js).
+    const tapada = (c) => !!cueva.vista && !cueva.vista(pos, c.pos);
+    // Un mímico dormido (c.disfrazada) no se apunta: sería avisar cuál cofre es. Un golpe al frente igual le llega.
+    criaturas = criaturas.filter((c) => !otroPasillo(c) && !otroPeldano(c) && !tapada(c) && !c.disfrazada?.());
     if (g.proyectil) {
       // A distancia no hay mira: apunta solo a la criatura más al centro de lo que miras (y más cerca), dentro del alcance.
       let pm = Infinity;
@@ -240,10 +243,13 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   // de pie donde acaba el último tramo. Mientras cuelga no ataca, no esquiva ni recoge.
   function seguirGuion(tramos, yawMirar, alTerminar) {
     if (!vivo() || est.estado || !tramos?.length) return false;
-    guion = { tramos, k: 0, t: 0, alTerminar };
+    const [a,b] = tramos[1];
+    tramos[0][0] = pos.clone();
+    guion = { tramos, k: 0, t: 0, alTerminar, cima: Math.max(a.y,b.y), camInicial: cam.yaw,
+      pendiente: Math.hypot(b.x-a.x,b.z-a.z)/Math.abs(b.y-a.y), peso: 0 };
     est.estado = 'cuerda'; est.t = 0; est.bloqueando = false; est.saltando = false;
     if (yawMirar !== undefined) yawModelo = yawMirar;
-    reproducir('Jump_Loop', { fundido: 0.15 });
+    reproducir('Walking_A', { fundido: 0.15 });
     return true;
   }
 
@@ -272,7 +278,18 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
       // Colgado de la cuerda: avanza por los tramos (sin gravedad ni choques) y al final queda de pie.
       const [a, b, dur] = guion.tramos[guion.k];
       guion.t += dt / dur;
-      pos.lerpVectors(a, b, Math.min(1, guion.t));
+      const u = Math.min(1, guion.t);
+      if (guion.k === 1) {
+        // Un pequeño impulso por cada agarre, sin cambiar la duración del viaje.
+        const fase = u * Math.abs(b.y-a.y) * 4 * Math.PI;
+        pos.lerpVectors(a,b,u - 0.32*Math.sin(fase)/(Math.abs(b.y-a.y)*4*Math.PI));
+        reproducir('Unarmed_Idle', { fundido: 0.16 });
+        guion.peso = 1;
+      } else {
+        pos.lerpVectors(a,b,u*u*(3-2*u));
+        guion.peso = THREE.MathUtils.smoothstep(guion.k === 0 ? u : 1-u,0.4,1);
+        reproducir('Walking_A', { fundido: 0.16 });
+      }
       if (guion.t >= 1) { guion.k++; guion.t = 0; }
       if (guion.k >= guion.tramos.length) {
         const fin = guion.alTerminar;
@@ -282,7 +299,7 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
       est.velocidad = 0; est.dirPedida.set(0, 0, 0);
       recargarEstamina(dt);
       av.colocar(pos, yawModelo, true);
-      av.actualizar(dt);
+      av.actualizar(dt, posturaCuerda());
       return;
     }
 
@@ -382,11 +399,19 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
 
   const objetivo = new THREE.Vector3(), deseada = new THREE.Vector3();
   function actualizarCamara(dt) {
-    const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
-    const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
-    objetivo.set(pos.x + rx * 0.55, pos.y + 1.5, pos.z + rz * 0.55);
-    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    deseada.set(objetivo.x - fx * cam.dist * cp, objetivo.y + sp * cam.dist, objetivo.z - fz * cam.dist * cp);
+    // Encuadre de tres cuartos. El ratón sigue libre y se recupera la vista al soltar.
+    let yaw = cam.yaw, mezcla = 0;
+    if (guion && est.estado === 'cuerda') {
+      const atras = yawModelo + Math.PI;
+      const lado = anguloHacia(atras,guion.camInicial) > 0 ? 1 : -1;
+      mezcla = guion.k === 1 ? 1 : THREE.MathUtils.smoothstep(guion.k === 0 ? guion.t : 1-guion.t,0,1);
+      yaw += mezcla * anguloHacia(guion.camInicial,atras + lado*1.12);
+    }
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const hombro = 0.55*(1-mezcla), distancia = cam.dist-1.25*mezcla;
+    objetivo.set(pos.x + rx*hombro, pos.y + 1.5-0.48*mezcla, pos.z + rz*hombro);
+    const pitch = cam.pitch-0.17*mezcla;
+    deseada.set(objetivo.x - rz*distancia*Math.cos(pitch), objetivo.y + distancia*Math.sin(pitch), objetivo.z + rx*distancia*Math.cos(pitch));
     cueva.limitarCamara(deseada, objetivo);   // objetivo = la cabeza: en el volcán, la cámara no se mete en la roca
     if (!camLista) { camPos.copy(deseada); camLista = true; }
     else camPos.lerp(deseada, 1 - Math.exp(-dt * 16));
@@ -404,10 +429,16 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     camLista = false;
   }
 
+  function posturaCuerda() {
+    if (!guion || est.estado !== 'cuerda') return null;
+    const resto = guion.cima-pos.y;
+    return { resto, pendiente: guion.pendiente, peso: guion.peso };
+  }
+
   // Lo que se manda a los demás jugadores ~15 veces por segundo.
   function estadoRed() {
     const g = av.registro;
-    return { t: 'yo', x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +yawModelo.toFixed(2), anim: g.anim, n: g.n, una: g.una, vel: g.vel, arma: arma.id, luz: antorcha ? 1 : 0, vida: +est.vida.toFixed(1), max: est.vidaMax, muerto: !vivo() };
+    return { t: 'yo', cuerda: posturaCuerda() ?? undefined, x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +yawModelo.toFixed(2), anim: g.anim, n: g.n, una: g.una, vel: g.vel, arma: arma.id, luz: antorcha ? 1 : 0, vida: +est.vida.toFixed(1), max: est.vidaMax, muerto: !vivo() };
   }
 
   return {

@@ -1,6 +1,11 @@
 // Apariencia del personaje: cuerpo, piel, ojos, pelo y ropa. No hay clases: nada de esto cambia los stats.
 // Modelos de Quaternius (CC0): Universal Base Characters + Modular Character Outfits Fantasy (versión gratis).
 // Para agregar un color o una prenda basta una línea aquí; el código lee estas listas.
+// Hay tres estilos: el HÉROE (22-12, el que sale al entrar; datos/heroe.js), el AVENTURERO ('protagonista' en el código;
+// sus listas están en datos/protagonista.js) y el clásico (códigos «q…», el de la gente del campamento). Todos usan el
+// mismo esqueleto y las mismas animaciones.
+import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES, PEINADOS_P, EXPRESIONES, DETALLES, PIEZAS_P, protagonistaPorDefecto } from './protagonista.js';
+import { HEROE_BASE, heroePorDefecto } from './heroe.js';
 
 export const CUERPOS = {
   h: { nombre: 'Hombre', archivo: 'cuerpo_hombre' },
@@ -193,16 +198,29 @@ export function aparienciaPorDefecto(sexo = 'h') {
 // cejas de su cuerpo).
 const LISTA_PRENDAS = Object.keys(PRENDAS);
 const c36 = (n) => Math.max(0, Math.min(35, n | 0)).toString(36);
+// Protagonista: a · sexo · piel · ojos · peinado · colorPelo · expresión · detalle · túnica · paño · cuero · metal · piezas (2).
+// Héroe: h · sexo (siempre h) · piel · ojos · colorPelo · túnica · paño · cuero · metal.
 export function codificar(a) {
+  if (a.estilo === 'heroe') { const p = limpiar(a); return 'hh' + Object.keys(HEROE_BASE).map((k) => c36(p[k])).join(''); }
+  if (a.estilo === 'protagonista') {
+    const p = limpiar(a), bits = PIEZAS_P.reduce((n, x, i) => n + (p.piezas[x.id] ? 1 << i : 0), 0);
+    return 'a' + p.sexo + [p.piel, p.ojos, p.peinado, p.colorPelo, p.expresion, p.detalle, p.tunica, p.pano, p.cuero, p.metal].map(c36).join('') + bits.toString(36).padStart(2, '0');
+  }
   const ropa = RANURAS.map((r) => (a.ropa?.[r.id] ? c36(LISTA_PRENDAS.indexOf(a.ropa[r.id]) + 1) : '0')).join('');
   return 'q' + (a.sexo === 'm' ? 'm' : 'h') + c36(a.piel) + c36(a.ojos) + c36(a.peinado) + c36(a.colorPelo) + c36(a.barba)
     + c36(a.variantes?.campesino ?? 0) + c36(a.variantes?.explorador ?? 0) + ropa + c36(a.rostro ?? 0) + c36(a.cejas ?? cejasDe(a.sexo));
 }
-// Acepta un código, un objeto o los nombres viejos ('picaro', 'maga'…) de cuando los personajes eran KayKit.
+// Acepta un código, un objeto o los nombres viejos ('picaro', 'maga'…) de cuando los personajes eran KayKit: esos, y
+// quien entra sin haber elegido nada, son el héroe ('maga', la Aventurera).
 export function decodificar(x) {
   if (x && typeof x === 'object') return limpiar(x);
   const s = String(x || '');
-  if (!s.startsWith('q') || s.length < 9) return aparienciaPorDefecto(s === 'maga' ? 'm' : 'h');
+  if (/^hh[0-9a-z]{7}$/.test(s)) return limpiar({ estilo: 'heroe', ...Object.fromEntries(Object.keys(HEROE_BASE).map((k, i) => [k, parseInt(s[2 + i], 36)])) });
+  if (/^a[hm][0-9a-z]{12}$/.test(s)) {
+    const [piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal] = [...s.slice(2, 12)].map((c) => parseInt(c, 36)), bits = parseInt(s.slice(12), 36);
+    return limpiar({ estilo: 'protagonista', sexo: s[1], piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal, piezas: Object.fromEntries(PIEZAS_P.map((p, i) => [p.id, !!(bits & (1 << i))])) });
+  }
+  if (!s.startsWith('q') || s.length < 9) return s === 'maga' ? protagonistaPorDefecto('m') : heroePorDefecto();
   const n = (i) => parseInt(s[i] || '0', 36) || 0;
   const a = { sexo: s[1] === 'm' ? 'm' : 'h', piel: n(2), ojos: n(3), peinado: n(4), colorPelo: n(5), barba: n(6), variantes: { campesino: n(7), explorador: n(8) }, ropa: {} };
   RANURAS.forEach((r, i) => { const k = n(9 + i); if (k > 0 && LISTA_PRENDAS[k - 1]) a.ropa[r.id] = LISTA_PRENDAS[k - 1]; });
@@ -212,7 +230,15 @@ export function decodificar(x) {
   return limpiar(a);
 }
 const entre = (v, n) => Math.max(0, Math.min(n - 1, v | 0));
+const LISTAS_HEROE = { piel: PIELES_P, ojos: OJOS, colorPelo: COLORES_PELO, tunica: TUNICAS, pano: PANOS, cuero: CUEROS, metal: METALES };
 export function limpiar(a) {
+  if (a.estilo === 'heroe') return { ...heroePorDefecto(), ...Object.fromEntries(Object.entries(LISTAS_HEROE).map(([k, l]) => [k, entre(a[k] ?? HEROE_BASE[k], l.length)])) };
+  if (a.estilo === 'protagonista') {
+    const d = protagonistaPorDefecto(a.sexo === 'm' ? 'm' : 'h'), b = { ...d };
+    for (const [k, l] of [['piel', PIELES_P], ['ojos', OJOS], ['peinado', PEINADOS_P], ['colorPelo', COLORES_PELO], ['expresion', EXPRESIONES], ['detalle', DETALLES], ['tunica', TUNICAS], ['pano', PANOS], ['cuero', CUEROS], ['metal', METALES]]) b[k] = entre(a[k] ?? d[k], l.length);
+    b.piezas = Object.fromEntries(PIEZAS_P.map((p) => [p.id, a.piezas?.[p.id] ?? true]));
+    return b;
+  }
   const b = { ...aparienciaPorDefecto(a.sexo === 'm' ? 'm' : 'h'), ...a };
   b.piel = entre(b.piel, PIELES.length); b.ojos = entre(b.ojos, OJOS.length); b.peinado = entre(b.peinado, PEINADOS.length);
   b.colorPelo = entre(b.colorPelo, COLORES_PELO.length); b.barba = entre(b.barba, BARBAS.length);

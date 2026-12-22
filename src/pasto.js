@@ -266,8 +266,8 @@ export function crearPasto({ origen, malla, altura, crece, flores, luces, datos 
   tAltura.magFilter = tAltura.minFilter = THREE.NearestFilter;
   tAltura.needsUpdate = true;
 
-  // Dónde crece: 4 puntos por metro (b: flores, a: pasto).
-  const P = 4, TX = malla.ancho * P, TZ = malla.fondo * P, tipo = new Uint8Array(TX * TZ * 4);
+  // Dónde crece: por defecto 4 puntos por metro (b: flores, a: pasto).
+  const P = datos.resolucion ?? 4, TX = malla.ancho * P, TZ = malla.fondo * P, tipo = new Uint8Array(TX * TZ * 4);
   let conPasto = 0;
   for (let j = 0; j < TZ; j++) for (let i = 0; i < TX; i++) {
     const x = malla.x0 + (i + 0.5) / P, z = malla.z0 + (j + 0.5) / P, k = (j * TX + i) * 4;

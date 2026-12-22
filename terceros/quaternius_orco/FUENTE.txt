@@ -1,0 +1,10 @@
+Goblin del piso 3 — es el «Orc» de Quaternius (verde, orejas en punta, cinturón-taparrabo y mazo con púas), usado
+como goblin — CC0 1.0 (dominio público, https://creativecommons.org/publicdomain/zero/1.0/)
+Página: https://poly.pizza/m/5vO2YJsPEf
+Archivo original: https://static.poly.pizza/52a479b3-a635-4a23-92cb-6697eaa5eed5.glb
+Descargado 2026-12-14. orco.glb, aquí, es la descarga sin tocar; el juego usa una copia idéntica en
+modelos/personajes/goblin.glb.
+Animaciones que trae (con el prefijo CharacterArmature|): Death, Duck, HitReact, Idle, Jump, Jump_Idle, Jump_Land, No,
+Punch, Run, Walk, Wave, Weapon, Yes.
+Descartado: el «Goblin» de Quaternius (poly.pizza/m/OdCOFSmEhl) es de bloques (Cube World), y los goblins CC-BY de
+poly.pizza no traen animaciones.

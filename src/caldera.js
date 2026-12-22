@@ -6,6 +6,7 @@
 // Se portó del visor (src/vista_volcan.js: paso, usarCuerda y aterrizar), con los mismos números.
 import * as THREE from 'three';
 import { CAIDA } from '../datos/muerte.js';
+import { SEPARACION } from './trepa.js';
 
 export const GRAVEDAD = 22;        // m/s², la misma del visor
 const RESBALA = 6;                 // m/s cuesta abajo donde no se puede estar parado
@@ -78,10 +79,10 @@ export function recorridoCuerda(volcan, que) {
   const cuerda = volcan.cuerda;
   const hx = cuerda.borde.x - cuerda.arriba.x, hz = cuerda.borde.z - cuerda.arriba.z, hl = Math.hypot(hx, hz) || 1;
   const ux = hx / hl, uz = hz / hl;   // del saliente hacia el centro de la caldera
-  const cx = cuerda.borde.x + ux * 0.45, cz = cuerda.borde.z + uz * 0.45;
+  const separacion = cuerda.desvio + SEPARACION;
   const A = firme(volcan, new THREE.Vector3(cuerda.arriba.x, cuerda.arriba.y, cuerda.arriba.z), -ux, -uz);   // arriba: hacia la pared
-  const B = new THREE.Vector3(cx, cuerda.arriba.y, cz);
-  const C = new THREE.Vector3(cx, cuerda.abajo.y, cz);
+  const B = new THREE.Vector3(cuerda.borde.x + ux*SEPARACION, cuerda.arriba.y, cuerda.borde.z + uz*SEPARACION);
+  const C = new THREE.Vector3(cuerda.borde.x + ux*separacion, cuerda.abajo.y, cuerda.borde.z + uz*separacion);
   const D = firme(volcan, new THREE.Vector3(cuerda.abajo.x, cuerda.abajo.y, cuerda.abajo.z), ux, uz);         // abajo: hacia el centro
   const tramos = que === 'bajar'
     ? [[A, B, 0.7], [B, C, cuerda.largo / 2.6], [C, D, 0.6]]
@@ -108,7 +109,7 @@ export function interaccionCaldera(volcan, p, nombrePiso1) {
   const [A, D] = puntasCuerda(volcan);
   if (cerca(CU.arriba, 1.9) || cerca(A, 2.0)) return { tipo: 'cuerda', que: 'bajar', texto: 'Bajar por la cuerda' };
   if (cerca(CU.abajo, 2.2) || cerca(D, 2.0)) return { tipo: 'cuerda', que: 'subir', texto: 'Subir por la cuerda' };
-  if (cerca(Z.bajada, 4.5, 3)) return { tipo: 'bajada_piso3', texto: 'Bajar al piso 3' };
+  if (cerca(Z.bajada, 4.5, 3)) return { tipo: 'bajada_piso3', texto: 'Bajar al piso 3 · El Laberinto' };
   return null;
 }
 

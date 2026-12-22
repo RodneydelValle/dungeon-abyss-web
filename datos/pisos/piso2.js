@@ -17,10 +17,21 @@ export default {
   colores: {
     cielo: '#5d9ad8', horizonte: '#cfe2ee', sol: '#fff1d8',
     pasto: '#5f8a3a', pastoClaro: '#8aa94a', bosque: '#3f6a2c', tierra: '#6d5a40', sendero: '#8a7656',
-    roca: '#5a504a', rocaClara: '#7d7166', vetaRoja: '#6e3b2a', musgo: '#4f6b34', azufre: '#c7b04a',
+    roca: '#504c4c', rocaClara: '#847665', vetaRoja: '#6e3b2a', musgo: '#4f6b34', azufre: '#c7b04a',
     arenaLago: '#8c7d5e', agua: '#2f6f86', aguaHonda: '#1d4a5e', cascada: '#dff2fa',
   },
-  ambiente: { niebla: '#bcd3e2', densidad: 0.0032, exposicion: 1.0 },
+  ambiente: { niebla: '#b3ccc9', densidad: 0.0037, exposicion: 1.0 },
+
+  pasto: {
+    resolucion: 1,
+    colores: { verdes: ['#618342','#9cae54','#bca860','#426b3b'], flores: ['#e47841','#fff1cf','#ffc944','#d68ab0','#8b99ed'] },
+    capas: [
+      { hojas: 42000, cuadro: 24, tramos: 3, desvanece: [7,10,4,-100], tam: [.022,.36,.012] },
+      { hojas: 32000, cuadro: 76, tramos: 2, desvanece: [23,32,9,7], tam: [.038,.4,.022] },
+    ],
+    flores: { cantidad: 6800, cuadro: 60, desvanece: [20,26,6,-100] },
+    viento: { x: .8, z: .5, fuerza: .65 }, pisada: { radio: .75, fuerza: 1 }, luz: { sol: .65, cielo: .95 },
+  },
 
   // Forma de la caldera.
   caldera: {
@@ -49,8 +60,9 @@ export default {
 
   // La cascada cae por la pared norponiente a la poza (el primer lago).
   cascada: { theta: -2.48, alto: 42, ancho: 7.5, base: 100 },   // base: radio donde está la caída vertical
-  // La bajada al piso 3 (pedido 13-12): una cueva grande al pie de la pared nororiente. Adentro todo brilla en azul,
-  // así que la luz se ve salir de la boca desde lejos (también desde el saliente).
+  // La bajada al piso 3 (pedido 13-12): una boca grande al pie de la pared nororiente. Desde el 14-12 lleva a El Laberinto
+  // y se ve como él: bloques de piedra, arco y antorchas (src/volcan.js). Antes era una boca
+  // con luz azul y hongos que brillaban.
   bajada: { theta: 2.62, base: 97.5, alto: 16, ancho: 9, boca: { ancho: 8, alto: 9 } },
   // Agua para tomar y llenar la cantimplora (llega después); los peces van en los lagos.
   nivelAgua: -0.55,
@@ -107,6 +119,12 @@ export default {
     { tipo: 'perdiz', tramo: { caldera: [32, 26], r: 9 }, cantidad: 4, bandada: true },
     { tipo: 'perdiz', tramo: { caldera: [14, -30], r: 9 }, cantidad: 3, bandada: true },
   ],   // reaparecen como las del piso 1 (su campo reaparicion: 5 min, con nadie a menos de 20 m)
+  // Almirajes (22-12, pedido del dueño): en los dos bosques sin lobos, el del norte y el del surponiente. main.js los
+  // pone después de las criaturas de todos los pisos y cada grupo trae su semilla: así las demás nacen donde siempre.
+  criaturasNuevas: [
+    { tipo: 'almiraj', tramo: { caldera: [-10, -62], r: 17 }, cantidad: 3, semilla: 2231 },
+    { tipo: 'almiraj', tramo: { caldera: [-66, 50], r: 13 }, cantidad: 2, semilla: 2232 },
+  ],
   // Ramas de madera: porBosque montones en cada bosque (en un claro entre los árboles). Se recogen con E.
   recursos: [{ tipo: 'madera', porBosque: 3 }],
   // Lo que falta del pedido (13-12), para la etapa siguiente:

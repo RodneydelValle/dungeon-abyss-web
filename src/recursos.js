@@ -40,7 +40,7 @@ export async function utileria(url, { emisivo } = {}) {
   return { escena, caja, tam: caja.getSize(new THREE.Vector3()) };
 }
 
-// Busca una animación por nombre exacto o por final del nombre (la rata trae «RatArmature|Rat_Run»).
+// Busca una animación por nombre exacto o por final del nombre (el murciélago trae «BatArmature|Bat_Flying»).
 export function buscarClip(clips, nombre) {
   return clips.find((c) => c.name === nombre) || clips.find((c) => c.name.endsWith('|' + nombre) || c.name.endsWith(nombre));
 }

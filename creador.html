@@ -24,13 +24,12 @@
 // Probador suelto: el mismo creador de la pantalla de inicio, sin entrar al juego. Lo que elijas queda en el perfil
 // de este navegador (el juego lo usa al desembarcar). ?prueba=1 expone window.__creador para las pruebas.
 import { crearCreador } from './src/creador.js';
-const perfil = JSON.parse(localStorage.getItem('mazmorra_perfil') || '{}');
+import { leerPerfil, guardarPerfil } from './src/perfil.js';
 const c = await crearCreador(document.body);
 document.getElementById('aviso').remove();
-const abrir = () => c.abrir(perfil.personaje || 'qh', {
+const abrir = () => c.abrir(leerPerfil().personaje, {
   alListo(codigo) {
-    perfil.personaje = codigo;
-    localStorage.setItem('mazmorra_perfil', JSON.stringify(perfil));
+    guardarPerfil({ personaje: codigo });
     const g = document.getElementById('guardado');
     g.textContent = 'Guardado: el juego te mostrará así al desembarcar.'; g.style.display = 'block';
     setTimeout(() => { g.style.display = 'none'; abrir(); }, 1600);

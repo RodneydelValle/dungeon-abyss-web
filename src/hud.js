@@ -1,4 +1,5 @@
 // Interfaz en HTML sobre el juego: vida, mochila, armas, avisos, mesa de trabajo y pantallas.
+import { leerPerfil, guardarPerfil as guardar } from './perfil.js';
 import { MATERIALES } from '../datos/materiales.js';
 import { PUNOS, RECETAS, ARMAS, armaPorId, durabilidadDe, RECETAS_OBJETOS } from '../datos/recetas.js';
 import { HERRAMIENTAS } from '../datos/tienda.js';
@@ -170,6 +171,16 @@ export function crearHud(piso) {
   }
   function cerrarTienda() { $('panel-tienda').classList.add('oculto'); }
 
+  // La puerta de la mazmorra: un botón por piso desbloqueado. pisos = [{ titulo, texto }]; alElegir(i) con el índice.
+  function abrirDestino(pisos, alElegir, alCerrar) {
+    const caja = $('destino-pisos');
+    caja.innerHTML = pisos.map((p, i) => `<button data-i="${i}"><span class="tecla">${i + 1}</span><span>${p.titulo}<small>${p.texto}</small></span></button>`).join('');
+    caja.querySelectorAll('button').forEach((b) => { b.onclick = () => alElegir(+b.dataset.i); });
+    $('destino-cerrar').onclick = () => alCerrar();
+    $('panel-destino').classList.remove('oculto');
+  }
+  function cerrarDestino() { $('panel-destino').classList.add('oculto'); }
+
   // Barra de experiencia y aviso de puntos sin repartir.
   // Barra de estamina: solo se toca el DOM cuando cambia lo que se ve.
   let estaminaVista = '';
@@ -229,21 +240,21 @@ export function crearHud(piso) {
   function carga(f) { $('carga-relleno').style.width = `${Math.round(f * 100)}%`; }
 
   // ---- entrada: nombre y apariencia (no hay clases: la apariencia no cambia nada del juego) ----
-  const perfil = JSON.parse(localStorage.getItem('mazmorra_perfil') || '{}');
-  let aspectoElegido = perfil.personaje || 'picaro';
+  const perfil = leerPerfil();
+  let aspectoElegido = perfil.personaje;
   $('nombre').value = perfil.nombre || '';
-  // Apariencia: el creador (src/creador.js) se carga recién al abrirlo. aspectoElegido es un código 'q…'
-  // (datos/apariencia.js); los nombres viejos ('picaro'…) dan el aspecto por defecto.
+  // Apariencia: el creador (src/creador.js) se carga recién al abrirlo. aspectoElegido es un código 'a…'
+  // (protagonista) o 'q…' (clásico), ver datos/apariencia.js. Sin elegir nada, entra el protagonista.
   let creador = null;
   function listo() {
-    $('aspectos').innerHTML = '<button class="aspecto activo" id="boton-personalizar">✎ Personalizar tu personaje</button>';
+    $('aspectos').innerHTML = '<button id="boton-personalizar">Personalizar tu personaje</button>';
     const boton = $('boton-personalizar');
     boton.onclick = async () => {
       boton.disabled = true; boton.textContent = 'Abriendo…';
       try {
         if (!creador) { const { crearCreador } = await import('./creador.js'); creador = await crearCreador(document.body); }
         await creador.abrir(aspectoElegido, { alListo(codigo) { aspectoElegido = codigo; guardarPerfil($('nombre').value.trim(), codigo); } });
-      } finally { boton.disabled = false; boton.textContent = '✎ Personalizar tu personaje'; }
+      } finally { boton.disabled = false; boton.textContent = 'Personalizar tu personaje'; }
     };
     $('carga').classList.add('oculto');
     $('boton-empezar').disabled = false;
@@ -251,9 +262,12 @@ export function crearHud(piso) {
   }
   const nombre = () => ($('nombre').value.trim() || 'Aventurero').slice(0, 18);
   const aspecto = () => aspectoElegido;
-  function guardarPerfil(n, p) { localStorage.setItem('mazmorra_perfil', JSON.stringify({ nombre: n, personaje: p })); }
+  const guardarPerfil = (n, p) => guardar({ nombre: n, personaje: p });
   function entrando(si) { $('boton-empezar').disabled = si; if (si) $('boton-empezar').textContent = 'Desembarcando…'; }
-  function titulo(texto) { $('piso-nombre').textContent = texto.toUpperCase(); }
+  function titulo(texto) {
+    $('piso-nombre').textContent = texto.toUpperCase();
+    $('zona-pausa').textContent = texto;
+  }
   // Fundido a negro: oscurece, hace el cambio (teletransporte) y vuelve a aclarar.
   function fundido(fn) {
     $('fundido').classList.add('negro');
@@ -278,5 +292,5 @@ export function crearHud(piso) {
   }
   enlace(null);
 
-  return { vida, estamina, sinEstamina, mochila, armas, aviso, toast, descanso, dano, abrirMesa, cerrarMesa, abrirTienda, cerrarTienda, xp, abrirPersonaje, cerrarPersonaje, abrirMochila, pantalla, carga, listo, nombre, aspecto, guardarPerfil, entrando, jugadores, enlace, titulo, fundido };
+  return { vida, estamina, sinEstamina, mochila, armas, aviso, toast, descanso, dano, abrirMesa, cerrarMesa, abrirTienda, cerrarTienda, abrirDestino, cerrarDestino, xp, abrirPersonaje, cerrarPersonaje, abrirMochila, pantalla, carga, listo, nombre, aspecto, guardarPerfil, entrando, jugadores, enlace, titulo, fundido };
 }

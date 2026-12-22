@@ -1,3 +1,4 @@
+import { cofre } from './costa.js';
 // Nodos de recolección (raíces, piedras, hongos, flores), hallazgos (cofres y flechas clavadas en la roca) y botín que
 // sueltan las criaturas.
 import * as THREE from 'three';
@@ -97,32 +98,34 @@ export async function crearObjetos(escena, cueva, op = {}) {
     }
     return g;
   }
-  for (const p of cueva.puntosHallazgo || []) {
-    const h = HALLAZGOS[p.tipo];
-    if (!h) continue;
+  // Arma un hallazgo en padre (un grupo del mundo; su posición se resta). giro: hacia dónde mira el frente del cofre
+  // (el modelo trae la cerradura hacia +z). uso: desde dónde se abre con E (en el mundo).
+  async function hacerHallazgo(p, h, padre, giro, uso) {
     const grupo = new THREE.Group();
-    grupo.position.set(p.x, 0, p.z);
+    grupo.position.set(p.x - padre.position.x, -padre.position.y, p.z - padre.position.z);
     let tapa = null;
-    if (p.tipo === 'cofre') {
-      const u = await utileria('modelos/entorno/cofre.glb');
-      u.escena.position.set(-(u.caja.min.x + u.caja.max.x) / 2, -u.caja.min.y, -(u.caja.min.z + u.caja.max.z) / 2);
-      u.escena.updateMatrixWorld(true);
-      // La tapa y sus bandas giran juntas sobre el borde de atrás (el frente, con la cerradura, mira a +z).
-      tapa = new THREE.Group();
-      tapa.position.set(0, 0.36, -0.23);
-      u.escena.add(tapa);
-      tapa.updateMatrixWorld(true);
-      for (const nombre of ['tapa', 'bandas_tapa']) { const m = u.escena.getObjectByName(nombre); if (m) tapa.attach(m); }
-      const c = new THREE.Group(); c.add(u.escena); c.scale.setScalar(1.1);
-      c.rotation.y = -p.lado * Math.PI / 2;   // el frente hacia el centro del pasillo
+    if (h.modelo === 'cofre') {
+      const c = cofre();
+      tapa = c.getObjectByName('tapa');
+      c.scale.setScalar(1.1);
+      c.rotation.y = giro;
       grupo.add(c);
     } else grupo.add(flechasClavadas(p.lado));
     const mats = [];
     grupo.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } });
-    escena.add(grupo);
-    // Se usa desde el pasillo: un poco hacia el centro (el cofre, delante de su cerradura).
-    const uso = { x: p.x - p.lado * (p.tipo === 'cofre' ? 0.95 : 0.8), z: p.z };
+    padre.add(grupo);
     nodos.push({ tipo: p.tipo, hallazgo: h, x: uso.x, z: uso.z, usos: 1, usosMax: 1, recarga: 0, grupo, mats, tapa, texto: h.texto });
+  }
+  for (const p of cueva.puntosHallazgo || []) {
+    const h = HALLAZGOS[p.tipo];
+    if (!h) continue;
+    // Se usa desde el pasillo: un poco hacia el centro (el cofre, delante de su cerradura); el frente mira al pasillo.
+    await hacerHallazgo(p, h, escena, -p.lado * Math.PI / 2, { x: p.x - p.lado * (h.modelo === 'cofre' ? 0.95 : 0.8), z: p.z });
+  }
+  // Hallazgos de otro mundo (los cofres del laberinto, piso 3): puntos = [{ tipo, x, z, giro, uso: { x, z } }] en
+  // coordenadas del mundo; cada uno va en el grupo de su mundo (grupoDe).
+  async function agregarHallazgos(puntos) {
+    for (const p of puntos) { const h = HALLAZGOS[p.tipo]; if (h) await hacerHallazgo(p, h, grupoDe(p.x, p.z), p.giro, p.uso); }
   }
 
   // ---- botín ----
@@ -247,5 +250,5 @@ export async function crearObjetos(escena, cueva, op = {}) {
     }
   }
 
-  return { nodos, botines, soltarBotin, agregarNodos, mallaBotin, masCercano, usarNodo, abrirHallazgo, resaltar, actualizar };   // mallaBotin: también para lo que tiras (tirados.js)
+  return { nodos, botines, soltarBotin, agregarNodos, agregarHallazgos, mallaBotin, masCercano, usarNodo, abrirHallazgo, resaltar, actualizar };   // mallaBotin: también para lo que tiras (tirados.js)
 }

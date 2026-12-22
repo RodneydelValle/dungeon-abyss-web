@@ -1,0 +1,111 @@
+:root {
+  --panel: rgba(14, 23, 29, .92);
+  --borde: #bf995e80;
+  --laton: #eac488;
+  --sombra-panel: 0 5px 18px #05090c55, inset 0 1px #fff1c310;
+}
+#arriba-izq, #mochila-tecla, #ayuda, .ranura, #aviso {
+  background: linear-gradient(145deg, #192932ee, #0c1219ed);
+  border: 1px solid var(--borde);
+  box-shadow: var(--sombra-panel);
+  border-radius: 5px;
+  color: #f2e9d8;
+}
+#arriba-izq { width: min(326px, 56vw); padding: 12px 15px; border-left: 3px solid var(--laton); }
+#piso-nombre { font: 600 12px/1.45 'Segoe UI', sans-serif; letter-spacing: .105em; color: var(--laton); }
+#piso-nombre::before { content: '✦'; margin-right: 8px; }
+#jugadores:empty, #descanso:not(.visible) { display: none; }
+#vida, #estamina, #xp {
+  height: 17px;
+  border-radius: 3px;
+  background: #060d14;
+  border-color: #ffffff29;
+}
+#vida { height: 20px; }
+#vida-relleno { background: linear-gradient(90deg, #932e3c, #dc5749); }
+#estamina-relleno { background: linear-gradient(90deg, #206857, #53af87); }
+#xp-relleno { background: linear-gradient(90deg, #57468c, #9780d9); }
+#vida-relleno, #estamina-relleno, #xp-relleno { box-shadow: inset 0 1px #ffffff42, inset 0 -2px #0002; }
+#vida-texto, #estamina-texto, #xp-texto {
+  display: grid;
+  place-items: center;
+  font: 700 11px/1 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000, 0 0 3px #000;
+  color: white;
+}
+#vida::after, #estamina::after, #xp::after {
+  position: absolute; left: 7px; top: 50%; transform: translateY(-50%);
+  font: bold 9px 'Segoe UI'; letter-spacing: .09em; text-shadow: 0 1px 3px #000;
+}
+#vida::after { content: 'VIDA'; }
+#estamina::after { content: 'ESTAMINA'; }
+#xp::after { content: 'XP'; }
+#mochila-tecla, #ayuda { padding: 8px 11px; font-size: 12px; }
+.tecla { background: #080e14a6; border-color: #b59764aa; color: #ffdc9d; border-radius: 3px; }
+#armas { gap: 5px; max-width: calc(100vw - 390px); align-items: stretch; }
+#armas .ranura { min-width: 0; width: 122px; padding: 9px 5px; font-size: 12px; }
+#armas .bloqueada { width: 54px; font-size: 0; }
+#armas .bloqueada .tecla { font-size: 11px; margin: 0; }
+.ranura.bloqueada { opacity: .83; color: #c5c7c6; border-color: #ffffff26; }
+.ranura.activa {
+  background: linear-gradient(155deg, #584328, #241d18);
+  border-color: #ffda90;
+  box-shadow: inset 0 -3px #eabc71, 0 3px 14px #0006;
+}
+#objetos .ranura { text-align: left; padding: 8px 10px; font-size: 12px; }
+#objetos .municion { float: right; margin-left: 12px; }
+#objetos .municion.vacia { color: #e6b6a6; }
+#aviso { bottom: 82px; color: #ffe0a5; }
+.globo { width: min(300px, 90vw); border: 1px solid #c4a46f; border-radius: 5px; }
+body:has(#pantalla-pausa:not(.oculto)) :is(#hud, #globos) { visibility: hidden; }
+#pantalla-pausa {
+  background: radial-gradient(ellipse, #08111a40, #050911c9);
+  backdrop-filter: blur(4px);
+  padding: 16px;
+  overflow: auto;
+}
+#pantalla-pausa .caja {
+  width: min(460px, 100%);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: linear-gradient(#101b22 110px, #0c141b);
+  border: 1px solid #b59663;
+  border-radius: 9px;
+  box-shadow: 0 22px 80px #000a, 0 0 0 4px #0a1118cc, 0 0 0 5px #e4bd7240;
+}
+.paisaje { display: block; width: 100%; }
+.contenido-pausa { padding: 6px 32px 24px; }
+#zona-pausa { color: var(--laton); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .18em; }
+#pantalla-pausa h1 { font-size: 44px; color: #fff0ce; margin: 6px 0 20px; letter-spacing: .045em; }
+#pausa-seguir, #pantalla-pausa summary {
+  display: block; width: 100%; padding: 12px; font: 600 15px 'Segoe UI', sans-serif;
+  border: 1px solid #efd39a; border-radius: 4px; cursor: pointer;
+}
+#pausa-seguir { color: #251a0f; background: linear-gradient(#f9db9d,#d9ad65); box-shadow: inset 0 1px #fff7; }
+#pantalla-pausa summary { margin-top: 9px; background: #1d2c35; color: #ebdfc8; border-color: #425058; }
+#pantalla-pausa summary::after { content: '⌄'; margin-left: 8px; color: var(--laton); }
+#pantalla-pausa details[open] summary::after { content: '⌃'; }
+#pausa-seguir:hover, #pantalla-pausa summary:hover { filter: brightness(1.15); }
+.guia { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 8px; text-align: left; font-size: 12px; padding: 16px 0 0; }
+.guia b { color: var(--laton); }
+#pantalla-pausa p { margin: 20px 0 0; font-size: 13px; color: #c1cbd0; }
+#invitar-pausa { margin-top: 12px; border-top: 1px solid #ffffff1c; padding-top: 12px; }
+#invitar-pausa .inv-nota { color: #a4b2ba; font-size: 12px; }
+@media (max-width: 960px) {
+  #armas { max-width: calc(100vw - 32px); bottom: 12px; }
+  #objetos, #ayuda { bottom: 100px; }
+  #objetos { right: 12px; }
+  #ayuda { left: 12px; }
+  #arriba-izq { top: 12px; left: 12px; }
+  #avisos-botin { bottom: 240px; }
+}
+@media (max-height: 660px) {
+  #pantalla-pausa:has(details[open]) .paisaje { display: none; }
+  .contenido-pausa { padding-block: 15px; }
+  #pantalla-pausa h1 { font-size: 32px; margin: 3px 0 10px; }
+  #pantalla-pausa p { margin-top: 10px; }
+  .guia { gap: 6px; padding-top: 10px; }
+}

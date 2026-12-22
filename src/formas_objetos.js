@@ -4,6 +4,7 @@
 // para que se lea de lejos. Brillan apenas con su color (en la cueva casi no hay luz) y llevan un aro en el suelo.
 // Para un objeto nuevo: una entrada en FORMAS con su id de datos/materiales.js; sin entrada sale una gema.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MATERIALES } from '../datos/materiales.js';
 
 // Los materiales se arman una vez y se comparten (nadie los cambia ni los libera); las geometrías son pocas por pieza.
@@ -49,6 +50,15 @@ const FORMAS = {
     return [malla(plancha(forma, 0.02, 0.012), mat(c, { rugosidad: 1 }))];
   },
   // Colmillo curvo, acostado.
+  cuerno_almiraj(c) {   // el cuerno acostado, con su espiral: anillos que se achican hasta la punta
+    const piezas = [], n = 7, largo = 0.46;
+    for (let i = 0; i < n; i++) {
+      const r0 = 0.062 * (1 - i / n) + 0.004, r1 = 0.062 * (1 - (i + 1) / n) + 0.002, g = new THREE.CylinderGeometry(r1, r0 * 1.12, largo / n, 7);
+      g.rotateZ(-Math.PI / 2 + 0.12);
+      piezas.push(malla(g, mat(i % 2 ? '#a8741f' : c, { rugosidad: 0.45 }), [-largo / 2 + (i + 0.5) * (largo / n), 0.066 - i * 0.004, 0]));
+    }
+    return piezas;
+  },
   colmillo(c) {
     const g = new THREE.ConeGeometry(0.045, 0.3, 7, 6);
     const p = g.attributes.position;
@@ -134,7 +144,10 @@ const FORMAS = {
   // Poción de vida: frasco redondo de vidrio con el líquido rojo que brilla, cuello y corcho.
   pocion_vida(c) {
     const vidrio = mat('#ffe9e9', { brillo: 0.15, rugosidad: 0.15, transparente: 0.32 });
+    const oro = mat('#ffc65a', { metal: 0.38, rugosidad: 0.36 });
     return [
+      ...[0.031, 0.12, 0.17].map(y => malla(new THREE.TorusGeometry(y > 0.15 ? 0.031 : 0.063, 0.006, 5, 16), oro, [0,y,0], [Math.PI/2,0,0])),
+      malla(new THREE.OctahedronGeometry(0.029), oro, [0,0.076,0.076]),
       malla(new THREE.SphereGeometry(0.058, 12, 9), mat(c, { brillo: 0.9, rugosidad: 0.3 }), [0, 0.072, 0]),
       malla(new THREE.SphereGeometry(0.076, 14, 10), vidrio, [0, 0.076, 0]),
       malla(new THREE.CylinderGeometry(0.024, 0.03, 0.07, 10, 1, true), vidrio, [0, 0.175, 0]),
@@ -146,6 +159,8 @@ const FORMAS = {
   venda(c) {
     const tela = mat(c, { rugosidad: 1 }), centro = mat('#a8946e', { brillo: 0.1 });
     return [
+      ...[-0.033, 0.033].map(x => malla(new THREE.CylinderGeometry(0.061, 0.061, 0.009, 14), mat('#a22e32'), [x, 0.06, 0], [0, 0, Math.PI / 2])),
+      ...[0, Math.PI / 2].map(a => malla(new THREE.BoxGeometry(0.057, 0.002, 0.016), mat('#b63038'), [0.007, 0.006, 0.145], [0, a + 0.12, 0])),
       malla(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 14), tela, [0, 0.06, 0], [0, 0, Math.PI / 2]),
       malla(new THREE.CircleGeometry(0.022, 10), centro, [0.0502, 0.06, 0], [0, Math.PI / 2, 0]),
       malla(new THREE.CircleGeometry(0.022, 10), centro, [-0.0502, 0.06, 0], [0, -Math.PI / 2, 0]),
@@ -222,10 +237,25 @@ const FORMAS = {
     ];
   },
 };
+// Hueso (lo que sueltan los esqueletos del laberinto): una caña con dos nudos en cada punta, acostada.
+FORMAS.hueso = (c) => {
+  const m = mat(c, { rugosidad: 0.7, brillo: 0.18 });
+  const cana = new THREE.CylinderGeometry(0.028, 0.028, 0.3, 7); cana.rotateZ(Math.PI / 2);
+  const nudo = new THREE.SphereGeometry(0.045, 7, 5);
+  return [
+    malla(cana, m, [0, 0.045, 0]),
+    ...[[-0.16, 0.035], [-0.16, -0.035], [0.16, 0.035], [0.16, -0.035]].map(([x, z]) => malla(nudo, m, [x, 0.045, z])),
+  ];
+};
 // Los núcleos: una gema que brilla, medio enterrada y ladeada.
 function nucleo(c) {
   const g = new THREE.OctahedronGeometry(0.12); g.scale(1, 1.4, 1);
-  return [malla(g, mat(c, { brillo: 0.95, rugosidad: 0.35 }), [0, 0.13, 0], [0.25, 0, 0.2])];
+  const cristal = mat(c, { brillo: 0.85, rugosidad: 0.22 });
+  return [
+    malla(g, cristal, [0, 0.16, 0], [0.25, 0, 0.2]),
+    ...[-1,1].map(s => malla(new THREE.OctahedronGeometry(0.065).scale(1,1.6,1), cristal, [s*0.098,0.09,0.04], [0,0,-s*0.65])),
+    malla(new THREE.TorusGeometry(0.134,0.009,5,16), mat('#efbf68'), [0,0.14,0], [1.3,0.26,0]),
+  ];
 }
 
 // Tamaño en el suelo (las formas de arriba van a escala real; así se leen desde la cámara). Los chicos, más.
@@ -245,7 +275,11 @@ export function formaObjeto(id) {
 }
 
 // Aro de luz en el suelo, del color del objeto, para encontrarlo en la oscuridad (suave: en la arena se veía blanco).
-const aroGeo = new THREE.RingGeometry(0.3, 0.36, 24);
+const aroGeo = mergeGeometries([
+  new THREE.RingGeometry(0.32, 0.336, 48).toNonIndexed(),
+  ...[0, 1, 2, 3].map(i => new THREE.OctahedronGeometry(0.032)
+    .scale(0.7, 1.6, 0.25).translate(0, 0.33, 0.002).rotateZ(i * Math.PI / 2)),
+]);
 const aroMats = new Map();
 export function aroObjeto(id) {
   const c = MATERIALES[id]?.color || '#ffffff';

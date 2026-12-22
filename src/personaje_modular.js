@@ -14,6 +14,8 @@ import { cargar } from './recursos.js';
 import { clone as clonarConEsqueleto } from 'three/addons/utils/SkeletonUtils.js';
 import { CUERPOS, PIELES, OJOS, PEINADOS, COLORES_PELO, BARBAS, CEJAS, cejasPara, ROSTROS, BRILLO_OJOS, PRENDAS, TRAJES, decodificar } from '../datos/apariencia.js';
 import { ponerRostro, armarPeinado } from './cabeza.js';
+import { crearProtagonista } from './protagonista.js';
+import { crearHeroe, ponerMedidas, prepararHeroe } from './heroe.js';
 
 const R = 'modelos/humanos/';
 const url = (n) => `${R}${n}.gltf`;
@@ -280,14 +282,14 @@ function cargarPelo(def) {
 }
 
 export function precargarHumanos() {
-  return Promise.all([prepararSexo('h'), prepararSexo('m'), animaciones(), ...PEINADOS.map(cargarPelo), ...BARBAS.map(cargarPelo), ...CEJAS.map(cargarPelo)]);
+  return Promise.all([prepararSexo('h'), prepararSexo('m'), animaciones(), prepararHeroe(), ...PEINADOS.map(cargarPelo), ...BARBAS.map(cargarPelo), ...CEJAS.map(cargarPelo)]);
 }
 
 // Crea un personaje. Devuelve el modelo (un Group listo para escena, en metros), sus clips y funciones para
 // cambiarle la apariencia en vivo (el creador lo usa al elegir) y para traducir nombres de animación.
 export async function crearHumano(apariencia) {
   let ap = decodificar(apariencia);
-  const [base, dS] = await Promise.all([animaciones(), prepararSexo(ap.sexo)]);
+  const [base, dS] = await Promise.all([animaciones(), prepararSexo(ap.sexo), ap.estilo === 'heroe' && prepararHeroe()]);
   let d = dS;
 
   const modelo = new THREE.Group();
@@ -295,11 +297,16 @@ export async function crearHumano(apariencia) {
   let esqueleto = null, huesos = null, mundoReposo = null, altoPelvis = 0.958;
   const mallas = { cuerpo: null, ojos: null, cejasCuerpo: null, cejas: null, pelo: null, barba: null, ropa: new Map() };
   const mats = {};
+  let prota = null, reposoModelo = null;   // el protagonista (src/protagonista.js) va sobre este mismo esqueleto
+  let heroe = null;                       // el héroe (src/heroe.js) también, con los huesos corridos a sus medidas
+  const clips = [];
   const slots = { der: new THREE.Group(), izq: new THREE.Group() };
   slots.der.name = 'handslot.r'; slots.izq.name = 'handslot.l';
 
   // Arma el esqueleto (de un clon del traje de campesino) y deja las piezas del cuerpo enlazadas.
   function armar() {
+    prota?.quitar(); prota = null; heroe?.quitar(); heroe = null;
+    clips.length = 0;   // los clips van a la altura de la cadera de este cuerpo: los del anterior no sirven
     modelo.clear();
     const raizMaestra = clonarConEsqueleto(d.campesino.scene);
     raizMaestra.updateMatrixWorld(true);
@@ -360,8 +367,19 @@ export async function crearHumano(apariencia) {
     const caja = new THREE.Box3().setFromObject(mallas.cuerpo, true);
     const alto = caja.max.y - caja.min.y || 1.8;
     raizMaestra.scale.setScalar((ap.sexo === 'm' ? ALTURA_HUMANO * 0.96 : ALTURA_HUMANO) / alto);
+    if (ap.estilo === 'heroe') altoPelvis = ponerMedidas(huesos, raizMaestra.scale.x);
     modelo.updateMatrixWorld(true);
     ajustarSlot(slots.der, 'r'); ajustarSlot(slots.izq, 'l');
+    // Reposo visto desde el modelo y en metros (los huesos recién clonados están en reposo; después ya no).
+    const inv = modelo.matrixWorld.clone().invert();
+    reposoModelo = new Map([...huesos].map(([n, b]) => [n, new THREE.Matrix4().multiplyMatrices(inv, b.matrixWorld)]));
+  }
+  function protagonista() {
+    if (prota) return prota;
+    const { p } = d.guia || (d.guia = reposo(mallas.cuerpo, mundoReposo)), k = esqueleto.scale.x;
+    const si = mallas.cuerpo.geometry.attributes.skinIndex, sw = mallas.cuerpo.geometry.attributes.skinWeight, nombres = mallas.cuerpo.skeleton.bones.map((b) => b.name);
+    const guia = { pos: p.map((v) => v * k), pesos: (i) => [0, 1, 2, 3].map((j) => [nombres[si.getComponent(i, j)], sw.getComponent(i, j)]).filter(([, w]) => w > 0) };
+    return prota = crearProtagonista({ modelo, huesos, reposo: reposoModelo, sexo: ap.sexo, guia });
   }
 
   // Ranura de arma en la palma, con los mismos ejes que la de KayKit (para que las armas de avatar.js calcen):
@@ -456,8 +474,19 @@ export async function crearHumano(apariencia) {
   // Aplica la apariencia: colores, pelo y ropa. Cambiar de sexo rearma el esqueleto (el creador lo hace en vivo).
   async function aplicar(nueva) {
     const a = decodificar(nueva);
-    if (!esqueleto || a.sexo !== ap.sexo) { ap = a; d = await prepararSexo(a.sexo); armar(); }
+    const esHeroe = a.estilo === 'heroe';
+    if (esHeroe) await prepararHeroe();
+    if (!esqueleto || a.sexo !== ap.sexo || esHeroe !== (ap.estilo === 'heroe')) { ap = a; d = await prepararSexo(a.sexo); armar(); }
     ap = a;
+    const esProta = a.estilo === 'protagonista';
+    if (esProta || esHeroe) {
+      for (const m of [mallas.cuerpo, mallas.ojos, mallas.cejas, mallas.pelo, mallas.barba, ...mallas.ropa.values()]) if (m) m.visible = false;
+      if (esHeroe) { heroe ||= crearHeroe({ modelo, huesos, raizHuesos: esqueleto }); heroe.aplicar(a); return ap; }
+      protagonista().aplicar(a); prota.mostrar(true);
+      return ap;
+    }
+    prota?.mostrar(false);
+    mallas.cuerpo.visible = mallas.ojos.visible = true;
     // Piel
     const piel = PIELES[a.piel];
     mats.piel.map = textura(`piel_${d.s}_${piel.tex}.jpg`);
@@ -506,7 +535,6 @@ export async function crearHumano(apariencia) {
   }
 
   // Traduce un nombre de animación de KayKit al clip de este esqueleto (creándolo la primera vez).
-  const clips = [];
   function mapearAnim(nombre) {
     const clip = aliasDe(base, nombre, altoPelvis);
     if (!clips.includes(clip)) clips.push(clip);
@@ -519,6 +547,9 @@ export async function crearHumano(apariencia) {
     modelo, clips, mapearAnim, aplicar, slots,
     get apariencia() { return ap; },
     hueso: (n) => huesos.get(n),
+    get protagonista() { return ap.estilo === 'protagonista' ? prota : null; },
+    get heroe() { return heroe; },
+    animarExtras: (dt, registro, raiz) => (heroe || prota)?.animar(dt, registro, raiz),
     mallas,
   };
 }

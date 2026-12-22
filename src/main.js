@@ -11,6 +11,8 @@ import { crearCueva } from './cueva.js';
 import { crearIsla, enIsla } from './isla.js';
 import piso2 from '../datos/pisos/piso2.js';
 import { crearVolcan, enVolcan } from './volcan.js';
+import piso3 from '../datos/pisos/piso3.js';
+import { crearLaberinto, enLaberinto } from './laberinto.js';
 import { crearSombras } from './sombras.js';
 import { danoPorCaida, recorridoCuerda, interaccionCaldera, sueloLibreCaldera, pasoCriatura, puntoCaldera } from './caldera.js';
 import { azarConSemilla } from './util.js';
@@ -27,11 +29,13 @@ import { crearTirados } from './tirados.js';
 import { MOCHILA } from '../datos/mochila.js';
 import { crearRemotos } from './remotos.js';
 import { crearRed } from './red.js';
-import { PERSONAJES } from './avatar.js';
+import { PERSONAJES, crearAvatar } from './avatar.js';
 import { crearHud } from './hud.js';
 import { crearProgreso } from './progreso.js';
 import { statPorId } from '../datos/progreso.js';
-import { iniciarSonido, sfx } from './sonido.js';
+import { iniciarSonido, cambiarAmbiente, fijarVolumen, sfx } from './sonido.js';
+import { ajustes, alCambiar, CALIDADES } from './ajustes.js';
+import { crearPortada } from './portada.js';
 import { crearHabilidades } from './habilidades.js';
 import { crearCompaneros, cargarModelos as cargarModelosCompaneros, prepararModelos as prepararCompaneros } from './companeros.js';
 import { TECLA_HABILIDAD, TECLA_CAMBIAR_HECHIZO, efectoDeHechizo, TECLA_RED, TECLA_COMPANERO } from '../datos/habilidades.js';
@@ -44,11 +48,12 @@ const SIN_RED = params.has('solo');
 // Las pruebas automáticas no leen ni pisan partidas guardadas, salvo que pidan ?guardar=1.
 const GUARDAR = !PRUEBA || params.has('guardar');
 const hud = crearHud(piso);
+const portada = crearPortada({ entrar: (op) => entrar(op), nombre: hud.nombre, guardar: GUARDAR });   // Ajustes y Créditos andan mientras carga
 
 // ---------- escena ----------
 const lienzo = document.getElementById('lienzo');
 const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: PRUEBA });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+alCambiar((a) => { renderer.setPixelRatio(Math.min(devicePixelRatio, CALIDADES[a.calidad])); fijarVolumen(a.volumen, a.ambiente); });
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -60,6 +65,11 @@ escena.fog = new THREE.FogExp2(colNiebla, 0.05);
 const camara = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 140);
 // Luces de la cueva (afuera se apagan: la isla trae su sol y su cielo).
 const lucesCueva = [new THREE.AmbientLight(piso.colores.ambiente, 0.55), new THREE.HemisphereLight(0x8a96c8, 0x2a2016, 0.45)];
+// En el laberinto esas mismas luces cambian de color (solo color: no recompila). Ver «tinte» en datos/pisos/piso3.js.
+const coloresLuz = {
+  cueva: [new THREE.Color(piso.colores.ambiente), new THREE.Color(0x8a96c8), new THREE.Color(0x2a2016)],
+  laberinto: [new THREE.Color(piso3.ambiente.tinte), new THREE.Color(piso3.ambiente.cielo), new THREE.Color(piso3.ambiente.suelo)],
+};
 const farol = new THREE.PointLight(0xffc890, 6, 7.5, 1.35);   // sin antorcha alumbra poco; con antorcha, 40 y 24 m (ver el bucle)
 const vTea = new THREE.Vector3();
 lucesCueva.push(farol);
@@ -78,8 +88,8 @@ const urls = [
   ...new Set(Object.values(CRIATURAS).map((c) => c.modelo).filter(Boolean)),   // las hechas en código (forma) no traen modelo
   'modelos/personajes/dagger.gltf',
   'modelos/personajes/axe_1handed.gltf',
-  ...['fogata', 'yunque', 'barril', 'cofre', 'caldero', 'estalagmitas', 'roca_musgo', 'rocas_volcanicas', 'cristales', 'calaveras', 'piedras', 'hongos', 'calas',
-    'bote_remos', 'muelle', 'ancla', 'palmera', 'lena', 'saco', 'letrero', 'roca_costa', 'redes_boyas', 'palapa'].map((n) => `modelos/entorno/${n}.glb`),
+  ...['fogata', 'yunque', 'barril', 'caldero', 'estalagmitas', 'roca_musgo', 'rocas_volcanicas', 'cristales', 'calaveras', 'piedras', 'hongos', 'calas',
+    'bote_remos', 'muelle', 'ancla', 'lena', 'saco', 'letrero', 'roca_costa', 'redes_boyas', 'palapa'].map((n) => `modelos/entorno/${n}.glb`),
 ];
 await cargarTodos(urls, (f) => hud.carga(f * 0.75));
 // Cada mundo en su grupo: el que no está a la vista se esconde entero (con sus luces).
@@ -98,12 +108,17 @@ const objetos = await crearObjetos(grupoCueva, cueva, {
 const terreno = {
   zonas: cueva.zonas,
   pasilloEn: (x, s) => cueva.pasilloEn(x, s),
-  limitarPos: (p, r, previo) => (enVolcan(p) ? pasoCriatura(volcan, p, r, previo) : cueva.limitarPos(p, r)),
-  puntoParaCriatura: (tramo, rng, pasillo) => (tramo?.caldera ? puntoCaldera(volcan, rng, tramo) : cueva.puntoParaCriatura(tramo, rng, pasillo)),
-  grupoDe: (x, z) => (enVolcan({ x, z }) ? grupoCaldera : null),
+  limitarPos: (p, r, previo) => (enVolcan(p) ? pasoCriatura(volcan, p, r, previo) : enLaberinto(p) ? laberinto.limitarPos(p, r) : cueva.limitarPos(p, r)),
+  puntoParaCriatura: (tramo, rng, pasillo) => (tramo?.caldera ? puntoCaldera(volcan, rng, tramo) : tramo?.laberinto ? laberinto.puntoParaCriatura(tramo, rng) : cueva.puntoParaCriatura(tramo, rng, pasillo)),
+  grupoDe: (x, z) => (enVolcan({ x, z }) ? grupoCaldera : enLaberinto({ x, z }) ? laberinto.grupo : null),
   altura: (x, z) => (enVolcan({ x, z }) ? volcan.altura(x, z) : 0),
+  // El laberinto (piso 3): los muros tapan la vista, te siguen por los pasillos y caminan por el camino más corto.
+  vista: (a, b) => (enLaberinto(a) ? laberinto.vista(a, b) : true),
+  pasos: (a, b) => (enLaberinto(a) ? laberinto.pasos(a, b) : 0),
+  rumbo: (a, b, r) => (enLaberinto(a) ? laberinto.rumbo(a, b, r) : null),
 };
-const criaturas = await crearCriaturas(grupoCueva, terreno, { ...piso, criaturas: [...piso.criaturas, ...piso2.criaturas] }, camara);
+const criaturas = await crearCriaturas(grupoCueva, terreno, { ...piso, criaturas: [...piso.criaturas, ...piso2.criaturas, ...piso3.criaturas, ...piso2.criaturasNuevas] }, camara);   // las nuevas, al final: no corren el azar de las demás
+criaturas.ajustes.esquivan = !PRUEBA || params.has('esquiva');   // en las pruebas la rata no esquiva, salvo ?esquiva=1
 // Flechas y chispas. En la cueva chocan con la roca y las estalagmitas; en la isla solo vuelan hasta su alcance
 // (isla.limitarPos avisa «el mar es muy hondo» y no sirve para esto). En La Caldera chocan con su suelo (suelo): la
 // pared del volcán es suelo que sube, así que también las para.
@@ -112,6 +127,7 @@ const proyectiles = crearProyectiles(escena, {
   criaturas,
   suelo: (x, z) => (enVolcan({ x, z }) ? volcan.altura(x, z) : null),
   choca: (x, z) => {
+    if (enLaberinto({ x, z })) return laberinto.choca(x, z);   // los muros del laberinto paran flechas y chispas
     if (enIsla({ x, z }) || enVolcan({ x, z })) return false;
     choquePrueba.set(x, 0, z); cueva.limitarPos(choquePrueba, 0.05);
     return Math.hypot(choquePrueba.x - x, choquePrueba.z - z) > 1e-3;
@@ -134,6 +150,11 @@ const isla = await crearIsla(escena, datosIsla);
 const volcan = await crearVolcan(escena, piso2);
 // Sombras reales del sol en la isla y la caldera (src/sombras.js). Va antes de compilar las zonas: prende la sombra de su sol.
 const sombras = crearSombras(renderer, escena, camara, { isla: isla.grupo, volcan: volcan.grupo });
+// Piso 3 «El Laberinto» (src/laberinto.js, datos/pisos/piso3.js): vive en z ≈ −2200. Se llega por la bajada del fondo
+// de La Caldera. Sus bolsas, cofres y lo tirado van en su propio grupo (laberinto.grupo, corrido a su origen).
+const laberinto = await crearLaberinto(escena, piso3);
+const nieblaLaberinto = new THREE.FogExp2(new THREE.Color(piso3.ambiente.niebla), piso3.ambiente.densidad);
+const colLaberinto = new THREE.Color(piso3.ambiente.niebla);
 const grupoCaldera = new THREE.Group();   // bolsas y lo tirado en la caldera (en el origen: van con coordenadas del mundo)
 escena.add(grupoCaldera);
 const nieblaCaldera = new THREE.FogExp2(new THREE.Color(volcan.ambiente.niebla), volcan.ambiente.densidad);
@@ -141,7 +162,8 @@ const colCaldera = new THREE.Color(volcan.ambiente.niebla);
 const ajustarParticulas = () => { volcan.escalaParticulas.value = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camara.fov) / 2)); };
 ajustarParticulas();
 addEventListener('resize', ajustarParticulas);
-const grupoDe = (x, z) => (enVolcan({ x, z }) ? grupoCaldera : enIsla({ x, z }) ? isla.grupo : grupoCueva);
+const grupoDe = (x, z) => (enVolcan({ x, z }) ? grupoCaldera : enLaberinto({ x, z }) ? laberinto.grupo : enIsla({ x, z }) ? isla.grupo : grupoCueva);
+await objetos.agregarHallazgos(laberinto.puntosHallazgo);   // los cofres del laberinto
 const alturaDe = (x, z) => (enVolcan({ x, z }) ? volcan.altura(x, z) : 0);
 // Ramas de madera en los bosques de La Caldera (datos/pisos/piso2.js, recursos): se recogen con E, como las raíces.
 // Con la misma semilla en todos los navegadores, así cada jugador las ve en el mismo lugar.
@@ -158,9 +180,9 @@ const alturaDe = (x, z) => (enVolcan({ x, z }) ? volcan.altura(x, z) : 0);
   objetos.agregarNodos(puntos);
 }
 // Bolsas que quedan donde te desmayas (src/bolsas.js): cada una va en el mundo donde caíste.
-const bolsas = await crearBolsas({ grupoDe, grupos: [grupoCueva, isla.grupo, grupoCaldera], piso: piso.id, alturaDe });
+const bolsas = await crearBolsas({ grupoDe, grupos: [grupoCueva, isla.grupo, grupoCaldera, laberinto.grupo], piso: piso.id, alturaDe });
 // Lo que tiras de la mochila (src/tirados.js): queda en el mundo donde lo tiraste hasta que lo recoges con E.
-const tirados = crearTirados({ mallaDe: objetos.mallaBotin, grupoDe, grupos: [grupoCueva, isla.grupo, grupoCaldera], alturaDe });
+const tirados = crearTirados({ mallaDe: objetos.mallaBotin, grupoDe, grupos: [grupoCueva, isla.grupo, grupoCaldera, laberinto.grupo], alturaDe });
 hud.carga(0.94);
 const npcs = await crearNpcs(isla.grupo, camara, datosIsla.npcs, isla.O);
 const red = crearRed();
@@ -172,39 +194,59 @@ hud.carga(1);
 
 // ---------- zonas: la isla (afuera) y la mazmorra ----------
 // La zona sale de la posición: la isla vive en z ≈ +300 y la cueva en z ≤ 0. La red no necesita saber nada más.
-const zonaDe = (p) => (enVolcan(p) ? 'volcan' : enIsla(p) ? 'isla' : 'cueva');   // el volcán (piso 2) vive en z ≈ −700
+const zonaDe = (p) => (enVolcan(p) ? 'volcan' : enLaberinto(p) ? 'laberinto' : enIsla(p) ? 'isla' : 'cueva');   // el volcán (piso 2) vive en z ≈ −700 y el laberinto (piso 3) en z ≈ −2200
 let zonaActual = null;
 function aplicarAmbiente(z) {
   if (z === zonaActual) return;
   zonaActual = z;
-  const fuera = z === 'isla', caldera = z === 'volcan', abajo = z === 'cueva';
+  cambiarAmbiente(z);
+  const fuera = z === 'isla', caldera = z === 'volcan', lab = z === 'laberinto', abajo = z === 'cueva';
   isla.grupo.visible = fuera;
   volcan.grupo.visible = caldera; grupoCaldera.visible = caldera;
+  laberinto.grupo.visible = lab;
   grupoCueva.visible = abajo;
-  lucesCueva.forEach((l) => { l.visible = abajo; });   // la caldera trae su sol, su cielo y sus luces
-  escena.background = fuera ? colHorizonte : caldera ? colCaldera : colNiebla;
-  escena.fog = fuera ? nieblaIsla : caldera ? nieblaCaldera : nieblaCueva;
-  camara.far = fuera || caldera ? 1300 : 140;
+  lucesCueva.forEach((l) => { l.visible = abajo || lab; });   // la caldera trae su sol, su cielo y sus luces; en el laberinto sigue tu antorcha
+  const tonos = coloresLuz[lab ? 'laberinto' : 'cueva'];
+  lucesCueva[0].color.copy(tonos[0]); lucesCueva[1].color.copy(tonos[1]); lucesCueva[1].groundColor.copy(tonos[2]);
+  escena.background = fuera ? colHorizonte : caldera ? colCaldera : lab ? colLaberinto : colNiebla;
+  escena.fog = fuera ? nieblaIsla : caldera ? nieblaCaldera : lab ? nieblaLaberinto : nieblaCueva;
+  camara.far = fuera || caldera ? 1300 : lab ? 140 : 340;   // en el piso 1 se ve la gran caverna
   camara.updateProjectionMatrix();
-  renderer.toneMappingExposure = fuera ? 1.0 : caldera ? volcan.ambiente.exposicion ?? 1.0 : 1.2;
-  hud.titulo(fuera ? `${datosIsla.nombre} · ${datosIsla.lugar}` : caldera ? `Piso ${piso2.id} · ${piso2.nombre}` : `Piso ${piso.id} · ${piso.nombre}`);
+  renderer.toneMappingExposure = fuera ? 1.0 : caldera ? volcan.ambiente.exposicion ?? 1.0 : lab ? piso3.ambiente.exposicion : 1.2;
+  hud.titulo(fuera ? `${datosIsla.nombre} · ${datosIsla.lugar}` : caldera ? `Piso ${piso2.id} · ${piso2.nombre}` : lab ? `Piso ${piso3.id} · ${piso3.nombre}` : `Piso ${piso.id} · ${piso.nombre}`);
   if (!fuera) npcs.ocultarTodo();
+}
+// Piso 1: donde la cueva se abre a la gran caverna, la bruma es azul y luminosa; en los pasillos, corta y oscura. Son las
+// mismas luces y la misma niebla de siempre, que cambian de a poco (datos/pisos/piso1.js → caverna.abierto y cerrado).
+const vistaCueva = piso.caverna && { a: new THREE.Color(piso.caverna.abierto.niebla), c: new THREE.Color(piso.caverna.cerrado.niebla), k: 1 };
+function ambienteCueva(dt) {
+  if (!vistaCueva) return;
+  const { abierto, cerrado } = piso.caverna, s = -jugador.pos.z, meta = Math.max(cueva.apertura(s), cueva.apertura(s + 3));   // un poco antes de llegar
+  vistaCueva.k += (meta - vistaCueva.k) * Math.min(1, dt * 2.5);
+  const k = vistaCueva.k;
+  colNiebla.copy(vistaCueva.c).lerp(vistaCueva.a, k);   // el fondo es este mismo color
+  nieblaCueva.color.copy(colNiebla);                    // la niebla guarda su propia copia
+  nieblaCueva.density = cerrado.densidad + (abierto.densidad - cerrado.densidad) * k;
+  const luz = cerrado.ambiente + (abierto.ambiente - cerrado.ambiente) * k;
+  lucesCueva[0].intensity *= luz; lucesCueva[1].intensity *= luz;
 }
 // Lo que el jugador necesita del mundo: dónde aparece y con qué choca (según la zona en que esté).
 // previo: dónde estaba al empezar el paso, con la altura de los pies (en el volcán decide si un paso sube o cae).
 const mundo = {
   cx: cueva.cx,
   zonas: { get inicio() { return isla.zonas.inicio; } },
-  limitarPos: (p, r, previo) => (enVolcan(p) ? volcan.limitarPos(p, r, previo ?? { x: p.x, y: volcan.altura(p.x, p.z), z: p.z }) : enIsla(p) ? isla.limitarPos(p, r) : cueva.limitarPos(p, r)),
+  limitarPos: (p, r, previo) => (enVolcan(p) ? volcan.limitarPos(p, r, previo ?? { x: p.x, y: volcan.altura(p.x, p.z), z: p.z }) : enLaberinto(p) ? laberinto.limitarPos(p, r) : enIsla(p) ? isla.limitarPos(p, r) : cueva.limitarPos(p, r)),
   limitarCamara: (p, cabeza) => {
     const q = jugador ? jugador.pos : p;
     if (enVolcan(q)) return volcan.limitarCamara(p, cabeza);
+    if (enLaberinto(q)) return laberinto.limitarCamara(p, cabeza);   // se queda antes del primer muro y bajo la bóveda
     return enIsla(q) ? isla.limitarCamara(p) : cueva.limitarCamara(p, jugador?.pos);   // entre muros, la cámara se queda en tu pasillo
   },
   suelo: (p) => (enVolcan(p) ? volcan : null),   // el suelo con alturas (jugador.js cae con gravedad ahí)
   // Fuera del volcán: el tope de caja o barril donde se apoyan los pies (src/isla.js; en la cueva, el suelo en 0).
   apoyo: (p, paso) => (enIsla(p) ? isla.apoyo(p, paso) : 0),
   pasilloEn: (x, s) => cueva.pasilloEn(x, s),   // para no apuntar a una criatura de otro pasillo (detrás de un muro)
+  vista: (a, b) => (enLaberinto(a) ? laberinto.vista(a, b) : true),   // ni a una del laberinto tapada por un muro
 };
 let avisoBorde = 0;
 isla.alBorde = (tipo) => {
@@ -223,13 +265,39 @@ volcan.alBorde = (tipo) => {
 const modelosCompaneros = await cargarModelosCompaneros(escena);   // compañeros de Domar (src/companeros.js)
 proyectiles.preparar(true); bolsas.preparar(true); tirados.preparar(true); prepararCompaneros(modelosCompaneros, true);
 lienzo.style.visibility = 'hidden';   // los cuadros de prueba de abajo no se ven (detrás del panel de inicio quedaba un destello)
-for (const z of ['cueva', 'volcan', 'isla']) {
+// Una muestra de cada criatura de la zona frente a la cámara: así sus materiales también se compilan con esa luz (las
+// criaturas se crean recién al entrar al juego; sin esto, el primer esqueleto que se veía trababa el juego ~0,5 s).
+const criaturasDeZona = { cueva: piso.criaturas, volcan: [...piso2.criaturas, ...piso2.criaturasNuevas], laberinto: piso3.criaturas };
+const frenteCamara = new THREE.Vector3();
+// Y el protagonista con su antorcha: el jugador se crea al desembarcar y, sin esto, entrar al laberinto trababa ~0,3 s.
+const avMuestra = await crearAvatar(escena, ''); avMuestra.antorcha(true);
+const piesMuestra = new THREE.Vector3();
+for (const z of ['cueva', 'volcan', 'isla', 'laberinto']) {
   aplicarAmbiente(z);
+  // El laberinto, con la cámara adentro y todo su fuego prendido (si no, con far 140 queda fuera de vista y la primera
+  // entrada se traba subiendo las mallas).
+  if (z === 'laberinto') {
+    const q = laberinto.zonas.llegada;
+    laberinto.preparar(true);
+    camara.position.set(q.x, 1.8, q.z + 2.5); camara.lookAt(q.x, 1.6, q.z - 8);
+  }
+  const tipos = [...new Set((criaturasDeZona[z] || []).map((g) => g.tipo))];
+  const muestras = await Promise.all(tipos.map((t) => criaturas.muestra(t)));
+  camara.updateMatrixWorld(); camara.getWorldDirection(frenteCamara);
+  muestras.forEach((m, k) => {
+    m.position.copy(camara.position).addScaledVector(frenteCamara, 4);
+    m.position.x += (k - (muestras.length - 1) / 2) * 1.2; m.position.y -= 1.2;
+    escena.add(m);
+  });
+  avMuestra.colocar(piesMuestra.copy(camara.position).addScaledVector(frenteCamara, 5).setY(camara.position.y - 1.4), 0);
   try { await (renderer.compileAsync ? renderer.compileAsync(escena, camara) : renderer.compile(escena, camara)); } catch { /* se compila al dibujar */ }
   // Un cuadro de cada zona mientras carga: sube las mallas a la tarjeta y compila la pasada de sombra del sol
   // (compileAsync no la hace). Sin esto, la primera entrada a la caldera se trababa ~0,4 s.
   sombras.marcar(); renderer.render(escena, camara);
+  for (const m of muestras) escena.remove(m);   // sin dispose: el programa compilado queda para las de verdad
+  if (z === 'laberinto') laberinto.preparar(false);
 }
+avMuestra.eliminar();
 lienzo.style.visibility = '';
 proyectiles.preparar(false); bolsas.preparar(false); tirados.preparar(false); prepararCompaneros(modelosCompaneros, false);
 // Vista del campamento mientras se elige nombre y apariencia.
@@ -247,7 +315,7 @@ let pisoMax = 0;               // el piso más hondo al que llegaste (desbloquea
 const progreso = crearProgreso();   // nivel, experiencia, puntos y stats (datos/progreso.js)
 let avisoTope = false, panelPersonaje = null;
 const stats = { cazadas: 0, juntados: 0, inicio: 0 };
-let modo = 'inicio';           // inicio · jugando · pausa · mesa · tienda · personaje · muerto · final
+let modo = 'inicio';           // inicio · jugando · pausa · mesa · tienda · destino · personaje · muerto · final
 let panelMesa = null, panelTienda = null;
 let enlace = null;
 const pendientes = [];
@@ -347,6 +415,7 @@ function lugarParaSoltar() {
     const f = MOCHILA.distancia * d + azar * 0.5, l = MOCHILA.lado * d + azar;
     const x = p.x + dx * f - dz * l, z = p.z + dz * f + dx * l;   // (-dz, dx) apunta a tu derecha
     if (enVolcan(p)) { if (sueloLibreCaldera(volcan, x, z, p.y)) return { x, z }; continue; }   // ni al agua ni barranco abajo
+    if (enLaberinto(p)) { choquePrueba.set(x, 0, z); laberinto.limitarPos(choquePrueba, 0.2); if (Math.hypot(choquePrueba.x - x, choquePrueba.z - z) < 1e-3) return { x, z }; continue; }
     if (enIsla(p)) {
       // libre de cajas y barriles, y en arena plana (contra el acantilado la arena sube y taparía el montón)
       const lx = x - isla.O.x, lz = z - isla.O.z;
@@ -670,7 +739,7 @@ let guardadoActivo = GUARDAR;   // se apaga si ya hay alguien conectado con tu m
 const claveLocal = () => `mazmorra_partida:${miNombre.toLowerCase()}`;
 function partidaActual() {
   return {
-    version: 1, guardado: Date.now(), monedas: bolsa.monedas, inventario: { ...inventario }, herramientas: [...bolsa.herramientas],
+    version: 1, nombre: miNombre, guardado: Date.now(), monedas: bolsa.monedas, inventario: { ...inventario }, herramientas: [...bolsa.herramientas],
     armas: JSON.parse(JSON.stringify(estadoArmas)), arma: jugador?.arma.id || 'punos', pisoMax, oidos: [...oidos],
     stats: { cazadas: stats.cazadas, juntados: stats.juntados }, progreso: progreso.exportar(),
     bolsas: bolsas.exportar(),
@@ -715,7 +784,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && suc
 
 // Botín: el anfitrión lo sortea; cada jugador recibe su propia copia (nadie le quita el botín a otro).
 function procesarMuerte(m) {
-  sfx.muerteRata();
+  sfx.muerteRata(m.tipo);
   if (m.por === red.id || (!red.conectado && m.por == null) || (!red.conectado && m.por === 'local')) { stats.cazadas++; ganarXpPorCaza(m.tipo || 'rata'); }
   despues(0.8, () => { for (const [mat, n] of m.botin) objetos.soltarBotin(mat, n, m.x, m.z); });
 }
@@ -726,7 +795,7 @@ criaturas.callbacks.alMorir = (c, por) => {
   red.enviar(m);
   procesarMuerte(m);
 };
-criaturas.callbacks.alChillar = () => sfx.chillido();
+criaturas.callbacks.alChillar = (c) => sfx.chillido(c.tipo);
 criaturas.callbacks.alMorder = (c, j) => { if (j === jugador) { sfx.mordida(); companeros.mordido(c.id); } };
 
 // ---------- habilidades de nivel 3 (src/habilidades.js): tecla Q; Golpe por la espalda es pasiva ----------
@@ -830,6 +899,7 @@ function prepararJugador() {
   jugador.callbacks.alGolpear = (pos, yaw, armaBase, objetivo, especial) => {
     if (especial?.lanzar) { lanzar.soltar(pos, yaw, armaBase, objetivo, especial); return; }   // G: sale de la mano lo lanzado
     if (armaBase.proyectil) { disparar(pos, yaw, armaBase, objetivo, especial?.id ?? null); return; }   // especial con proyectil = un hechizo
+    sfx.ataque(jugador.arma.familia);
     const id = jugador.arma.id, ef = progreso.efectos(), base = dañoEfectivo(id, especial ? jugador.arma.arma : armaBase);
     let arma = { ...base, daño: +(base.daño * ef.dañoCuerpo * (jugador.arma.familia === 'espada' ? ef.dañoEspada : 1)).toFixed(2) };
     if (especial) { arma = habilidades.armaDe(especial, arma); habilidades.efecto(especial, pos, arma.alcance); }
@@ -936,6 +1006,7 @@ function tomarRaton() {
 // (13-12) Ctrl esquiva, Espacio salta y Shift corre: lo decidió el dueño porque el juego será descargable en una ventana
 // propia. En una pestaña de Chrome, Ctrl con W apretada cierra la pestaña (no se puede frenar); pagehide guarda antes.
 
+// op.nueva: parte de cero aunque ese nombre ya tenga una partida (la portada pregunta antes) y la reemplaza.
 async function entrar(op = {}) {
   if (jugador) return empezar();
   const nombre = op.nombre || hud.nombre();
@@ -958,7 +1029,8 @@ async function entrar(op = {}) {
   }
   // La partida más nueva entre la del servidor y la de este navegador.
   if (guardadoActivo) {
-    const p = [b?.partida, leerLocal()].filter((x) => x?.version === 1).sort((x, y) => (y.guardado || 0) - (x.guardado || 0))[0];
+    const p = op.nueva ? null : [b?.partida, leerLocal()].filter((x) => x?.version === 1).sort((x, y) => (y.guardado || 0) - (x.guardado || 0))[0];
+    if (op.nueva) guardarPronto();
     if (cargarPartida(p)) hud.toast(`Partida de ${miNombre} cargada: nivel ${progreso.estado.nivel}, ${bolsa.monedas} monedas`, '#9fd8ff');
     aplicarEfectos();
     jugador.est.vida = jugador.est.vidaMax;
@@ -982,7 +1054,6 @@ function empezar() {
   document.activeElement?.blur?.();   // que Espacio (saltar) no apriete el último botón que se usó
   if (!PRUEBA) tomarRaton();
 }
-document.getElementById('boton-empezar').onclick = () => entrar();
 document.getElementById('boton-seguir').onclick = () => { hud.pantalla('pantalla-final', false); empezar(); };
 document.addEventListener('pointerlockchange', () => {
   if (!bloqueado()) jugador?.bloquear(false);
@@ -999,7 +1070,7 @@ lienzo.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => { if (e.button === 2) jugador?.bloquear(false); });
 lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('mousemove', (e) => { if (modo === 'jugando' && bloqueado()) jugador.moverCamaraRaton(e.movementX, e.movementY); });
+addEventListener('mousemove', (e) => { if (modo === 'jugando' && bloqueado()) jugador.moverCamaraRaton(e.movementX * ajustes.sensibilidad, e.movementY * ajustes.sensibilidad * (ajustes.invertirY ? -1 : 1)); });
 
 function abrirMesa() {
   modo = 'mesa';
@@ -1039,6 +1110,15 @@ function interactuable() {
     const n = objetos.masCercano(p.x, p.z, 1.8, p.y);   // las ramas de madera de los bosques
     return n ? { tipo: 'nodo', nodo: n, texto: n.texto } : null;
   }
+  if (enLaberinto(p)) {
+    const L = laberinto.zonas;
+    if (cerca(L.subida, 2.0)) return { tipo: 'subir_caldera', texto: `Subir a ${piso2.nombre} · piso ${piso2.id}` };
+    if (cerca(L.puerta, 2.0)) return { tipo: 'puerta_trabada', texto: 'Puerta de hierro trabada' };
+    const a = laberinto.antorchaCercana(p.x, p.z, 2.3);
+    if (a && !a.prendida) return { tipo: 'tea', antorcha: a, texto: bolsa.herramientas.has('antorcha') ? 'Prender la antorcha del muro' : 'Antorcha apagada (necesitas una antorcha)' };
+    const n = objetos.masCercano(p.x, p.z, 1.8);   // los cofres
+    return n ? { tipo: 'nodo', nodo: n, texto: n.texto } : null;
+  }
   if (enIsla(p)) {
     const n = npcs.enCharla() || npcs.cercano(p.x, p.z);
     if (n) {
@@ -1046,7 +1126,7 @@ function interactuable() {
       return { tipo: 'npc', npc: n, texto: n.linea >= 0 ? null : `Hablar con ${n.d.nombre}` };
     }
     if (cerca(isla.zonas.mesa, 2.4)) return { tipo: 'mesa', texto: 'Mesa de trabajo (fabricar)' };
-    if (cerca(isla.zonas.entrada, 3.0)) return { tipo: 'entrar', texto: `Bajar a ${datosIsla.mazmorra} · piso ${piso.id}` };
+    if (cerca(isla.zonas.entrada, 3.0)) return { tipo: 'entrar', texto: destinosAbiertos().length > 1 ? `Bajar a ${datosIsla.mazmorra} (elegir piso)` : `Bajar a ${datosIsla.mazmorra} · piso ${piso.id}` };
     return null;
   }
   if (cerca(z.salida, 2.4)) return { tipo: 'salir', texto: 'Salir a la playa' };
@@ -1066,7 +1146,7 @@ function usar() {
       if (it.npc.d.tienda) { if (!oidos.has(it.npc.d.id)) { oidos.add(it.npc.d.id); guardarPronto(); } abrirTienda(it.npc); }
     }
   } else if (it.tipo === 'tienda') abrirTienda(it.npc);
-  else if (it.tipo === 'entrar') viajar('cueva');
+  else if (it.tipo === 'entrar') abrirPuerta();   // con más de un piso abierto, pregunta a cuál bajar
   else if (it.tipo === 'salir') viajar('isla');
   else if (it.tipo === 'mesa') abrirMesa();
   else if (it.tipo === 'bolsa') jugador.recoger(it.bolsa, recogerBolsa);
@@ -1078,7 +1158,13 @@ function usar() {
     if (jugador.seguirGuion(r.tramos, r.yaw, () => hud.toast(it.que === 'bajar' ? 'Estás en la terraza: la rampa baja hacia el este.' : 'De vuelta en el saliente.', '#cfe6ff'))) {
       hud.toast(it.que === 'bajar' ? 'Bajando por la cuerda…' : 'Subiendo por la cuerda…', '#cfe6ff');
     }
-  } else if (it.tipo === 'bajada_piso3') hud.toast('Aquí se baja al piso 3, la cueva grande que brilla. Todavía no está abierta: se está construyendo.', '#9fd8ff');
+  } else if (it.tipo === 'bajada_piso3') viajar('laberinto');
+  else if (it.tipo === 'subir_caldera') viajar('bajada');   // a la boca de la bajada, en el fondo de La Caldera
+  else if (it.tipo === 'puerta_trabada') hud.toast('La puerta no se mueve: está trabada desde el otro lado. (El piso 4 todavía se está construyendo.)', '#ffd9a8');
+  else if (it.tipo === 'tea') {
+    if (!bolsa.herramientas.has('antorcha')) hud.toast('Para prenderla necesitas una antorcha: la vende Tobías en el campamento.', '#e5a33a');
+    else if (laberinto.prender(it.antorcha)) { sfx.chispa(); hud.toast('La antorcha prende: ahora alumbra este pasillo.', '#ffd9a8'); }
+  }
   else if (it.tipo === 'nodo' && it.nodo.hallazgo) abrirHallazgo(it.nodo);
   else if (it.tipo === 'nodo') {
     if (it.nodo.tipo === 'piedra' && !bolsa.herramientas.has('picota')) { hud.toast('La piedra no se suelta con las manos: necesitas una picota (la vende Tobías)', '#e5a33a'); return; }
@@ -1094,15 +1180,15 @@ function abrirHallazgo(n) {
   jugador.recoger(n, (q) => {
     const botin = objetos.abrirHallazgo(q);
     if (!botin) return;
-    for (const [id, k] of botin) agregar(id, k);
-    if (q.tipo === 'cofre') sfx.cofre(); else sfx.recoger();
+    for (const [id, k] of botin) if (k > 0) agregar(id, k);   // «[0, 1]»: a veces no trae de eso
+    if (q.hallazgo.modelo === 'cofre') sfx.cofre(); else sfx.recoger();
   });
 }
 
 // Entrar o salir de la mazmorra: fundido a negro y la cámara salta con el jugador.
 function viajar(destino, inmediato = false) {
   const hacer = () => {
-    if (destino === 'cueva') { const q = cueva.zonas.inicio; jugador.saltarA(q.x, q.z + 0.6, 0); if (pisoMax < 1) { pisoMax = 1; guardarPronto(); } }
+    if (destino === 'cueva') { const q = cueva.zonas.inicio; jugador.saltarA(q.x, q.z + 0.6, -0.5); jugador.cam.pitch = 0.16; if (pisoMax < 1) { pisoMax = 1; guardarPronto(); } }
     else if (destino === 'volcan') {
       // Al saliente, mirando hacia el centro de la caldera. Tu compañero domado espera en su espacio (todavía no
       // sabe andar por las lomas del volcán).
@@ -1111,6 +1197,17 @@ function viajar(destino, inmediato = false) {
       companeros.guardar(false);
       if (pisoMax < 2) { pisoMax = 2; guardarPronto(); }
       hud.toast(`${piso2.nombre}: la primera bajada es solo con la cuerda (E junto a la estaca).`, '#cfe6ff');
+    } else if (destino === 'laberinto') {
+      // Al pie de la escalera de la sala de entrada, mirando al norte (hacia adentro). Tu compañero espera, como en La Caldera.
+      const q = laberinto.zonas.llegada;
+      jugador.saltarA(q.x, q.z, 0);
+      companeros.guardar(false);
+      if (pisoMax < 3) { pisoMax = 3; guardarPronto(); }
+      hud.toast(`${piso3.nombre}: las antorchas apagadas de los muros se prenden con la tuya (E).`, '#ffd9a8');
+    } else if (destino === 'bajada') {
+      // De vuelta en La Caldera, en la boca de la bajada, mirando hacia el centro del cráter.
+      const q = volcan.zonas.bajada, O = volcan.O;
+      jugador.saltarA(q.x, q.z, Math.atan2(-(O.x - q.x), -(O.z - q.z)));
     } else if (destino === 'piso1') { const q = cueva.zonas.escalera; jugador.saltarA(q.x, q.z + 2.2, Math.PI); }   // junto a la escalera, mirando al campamento
     else { const q = isla.zonas.entrada; jugador.saltarA(q.x, q.z + 2.4, Math.PI); }
     aplicarAmbiente(zonaDe(jugador.pos));
@@ -1119,8 +1216,39 @@ function viajar(destino, inmediato = false) {
   if (inmediato || PRUEBA) hacer(); else hud.fundido(hacer);
 }
 
+// La puerta de la mazmorra en la isla (pedido 14-12): si ya llegaste más abajo del piso 1, pregunta a qué piso bajar.
+// Cada piso queda abierto desde que llegas a él (pisoMax, que se guarda con la partida).
+const DESTINOS = [
+  { piso: 1, viaje: 'cueva', titulo: `Piso 1 · ${piso.nombre}`, texto: 'La entrada de la cueva, junto al campamento.' },
+  { piso: 2, viaje: 'volcan', titulo: `Piso 2 · ${piso2.nombre}`, texto: 'El saliente sobre el cráter, junto a la cuerda.' },
+  { piso: 3, viaje: 'laberinto', titulo: `Piso 3 · ${piso3.nombre}`, texto: 'La sala de entrada, al pie de la escalera.' },
+];
+const destinosAbiertos = () => DESTINOS.filter((d) => d.piso <= Math.max(1, pisoMax));
+let destinosVista = [];
+function abrirPuerta() {
+  destinosVista = destinosAbiertos();
+  if (destinosVista.length < 2) { viajar('cueva'); return; }
+  modo = 'destino';
+  if (bloqueado()) document.exitPointerLock();
+  hud.aviso(null);
+  hud.abrirDestino(destinosVista, elegirDestino, cerrarPuerta);
+}
+function cerrarPuerta() { hud.cerrarDestino(); empezar(); }
+function elegirDestino(i) {
+  const d = destinosVista[i];
+  if (!d) return;
+  cerrarPuerta();
+  viajar(d.viaje);
+}
+
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
+  if (modo === 'destino') {
+    if (e.code === 'Escape' || e.code === 'KeyE') cerrarPuerta();
+    const n = /^Digit([1-9])$/.exec(e.code);
+    if (n) elegirDestino(+n[1] - 1);
+    return;
+  }
   if (modo === 'tienda') {
     if (e.code === 'Escape' || e.code === 'KeyE') cerrarTienda();
     return;
@@ -1157,6 +1285,7 @@ addEventListener('keydown', (e) => {
   if (e.code === LANZAR_OBJETO.tecla && !e.repeat) lanzar.lanzar();   // G lanza lo marcado en la mochila, o una piedra
   if (e.code === TECLA_COMPANERO) {
     if (enVolcan(jugador.pos)) hud.toast('Tu compañero todavía no baja a la caldera: espera en tu espacio de cazador.', '#bff0c0');
+    else if (enLaberinto(jugador.pos)) hud.toast('Tu compañero todavía no baja al laberinto: espera en tu espacio de cazador.', '#bff0c0');
     else companeros.alternar();
   }
   const arma = [PUNOS, ...ARMAS].find((a) => `Digit${a.tecla}` === e.code);
@@ -1238,7 +1367,7 @@ function paso(dt) {
     hud.aviso(it?.texto || null);
     objetos.resaltar(it?.tipo === 'nodo' ? it.nodo : null, tiempo);
     proxGota -= dt;
-    if (proxGota <= 0) { if (zonaActual === 'cueva') sfx.gota(); proxGota = 1.5 + Math.random() * 4; }
+    if (proxGota <= 0) { if (zonaActual === 'cueva' || zonaActual === 'laberinto') sfx.gota(); proxGota = 1.5 + Math.random() * 4; }
     // red: mi estado ~15 veces por segundo; las ratas (si soy anfitrión) ~12 veces por segundo
     if (red.conectado) {
       relojYo += dt; relojRatas += dt;
@@ -1246,21 +1375,32 @@ function paso(dt) {
       if (red.soyAnfitrion && relojRatas >= 1 / 12) { relojRatas = 0; if (remotos.cantidad()) red.enviar({ t: 'ratas', l: criaturas.foto() }); }
     }
   }
-  cueva.actualizar(tiempo, dt);
   if (jugador) aplicarAmbiente(zonaDe(jugador.pos));
-  if (zonaActual === 'volcan') volcan.actualizar(tiempo, dt);   // cascada, nubes, fumarolas y motas de luz
+  if (zonaActual === 'cueva') cueva.actualizar(tiempo, dt, jugador?.pos);
+  if (zonaActual === 'volcan') volcan.actualizar(tiempo, dt, jugador ? [jugador.pos] : []);   // cascada, nubes, fumarolas y motas de luz
+  if (zonaActual === 'laberinto') laberinto.actualizar(tiempo, dt, jugador ? jugador.pos : null);   // fuego y las luces que pasan a las antorchas
   if (zonaActual === 'isla') { isla.actualizar(tiempo, dt, jugador ? [jugador.pos, ...remotos.vivos().filter((r) => enIsla(r.pos)).map((r) => r.pos)] : []); npcs.actualizar(dt, tiempo, jugador && modo !== 'inicio' ? jugador.pos : null, zonaActual === 'isla' && !!jugador); }
   if (jugador) {
     // La antorcha: se ve en la mano dentro de la cueva y alumbra más lejos (con un parpadeo de llama).
     const conLuz = bolsa.herramientas.has('antorcha');
-    if (jugador.antorcha !== (conLuz && zonaActual === 'cueva')) jugador.llevarAntorcha(conLuz && zonaActual === 'cueva');
+    const bajoTierra = zonaActual === 'cueva' || zonaActual === 'laberinto';
+    if (jugador.antorcha !== (conLuz && bajoTierra)) jugador.llevarAntorcha(conLuz && bajoTierra);
     // Pedido 13-12: la antorcha alumbra bastante más (antes 22 de intensidad y 15 m) y parpadea como llama.
     // Es la MISMA luz de siempre (sumar luces en juego recompila los materiales y congela un momento).
     farol.intensity = conLuz ? 40 * (0.88 + 0.08 * Math.sin(tiempo * 13.1) * Math.sin(tiempo * 7.7) + 0.04 * Math.sin(tiempo * 29.3)) : 6;
     farol.distance = conLuz ? 24 : 7.5;
     farol.decay = conLuz ? 1.15 : 1.35;
-    lucesCueva[0].intensity = conLuz ? 0.62 : 0.4;   // sin antorcha, hasta el fondo de la cueva se ve más negro
-    lucesCueva[1].intensity = conLuz ? 0.5 : 0.32;
+    if (zonaActual === 'laberinto') {
+      lucesCueva[0].intensity = conLuz ? 0.62 : 0.4;   // sin antorcha, hasta el fondo de la cueva se ve más negro
+      lucesCueva[1].intensity = conLuz ? 0.5 : 0.32;
+      lucesCueva[0].intensity *= piso3.ambiente.luzAmbiente;
+      lucesCueva[1].intensity *= piso3.ambiente.luzAmbiente;
+      farol.intensity *= piso3.ambiente.farol;
+    } else {
+      lucesCueva[0].intensity = conLuz ? 0.72 : 0.58;   // sin antorcha, hasta el fondo de la cueva se ve más negro
+      lucesCueva[1].intensity = conLuz ? 0.71 : 0.62;
+      if (zonaActual === 'cueva') ambienteCueva(dt);
+    }
     jugador.actualizarCamara(dt);
     farol.position.set(jugador.pos.x * 0.7 + camara.position.x * 0.3, 2.3, jugador.pos.z * 0.7 + camara.position.z * 0.3);
     if (jugador.antorcha) {
@@ -1286,12 +1426,14 @@ try {
 } catch { /* sin worker: el mundo se frena con la pestaña oculta */ }
 
 hud.listo(PERSONAJES);
+portada.listo();
 requestAnimationFrame(cuadro);
 
 // ---------- ayudas para pruebas automáticas ----------
 window.__juego = {
   listo: true, escena, criaturas, cueva, isla, npcs, objetos, inventario, stats, camara, renderer, red, remotos, viajar, farol,
   volcan, interactuable,   // piso 2 (probar_caldera.mjs)
+  laberinto,   // piso 3 (probar_laberinto.mjs)
   sombras,   // sombras del sol (probar_sombras.mjs)
   bolsa, bolsas, estadoArmas, oidos, venderNucleos, comprarHerramienta, comprarArma, afilar, guardar, partidaActual, abrirTienda, cerrarTienda,
   get pisoMax() { return pisoMax; },
@@ -1304,6 +1446,7 @@ window.__juego = {
   get jugador() { return jugador; },
   get modo() { return modo; },
   congelar: (si) => { congelado = !!si; },
+  abrirPuerta, elegirDestino, cerrarPuerta, get destinos() { return destinosAbiertos().map((d) => d.viaje); },   // la puerta de la isla
   entrar, empezar, usar, fabricar, fabricarObjeto, usarObjeto, abrirMesa, cerrarMesa, teclas,
   dar: (id, n) => agregar(id, n),
   ir: (s, dx = 0) => { jugador.saltarA(cueva.cx(s) + dx, -s); },
