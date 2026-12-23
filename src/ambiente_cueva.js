@@ -54,7 +54,26 @@ export function suavizar(geo) {
   geo.setAttribute('normal',normal);
 }
 
-export function ambienteCueva(escena,roca,rangos,pasillos,cx,hw,{ apertura=null, antorchas=[], luzAntorcha=null, copas=[] }={}) {
+// Dónde va cada antorcha de pared: s, centro del pasillo y a qué lado (-1 izquierda, 1 derecha).
+export function sitiosTeas(rangos,pasillos,hw) {
+  const sitios=[];
+  rangos.forEach(([a,b],i)=>{
+    const P=pasillos[i];
+    const inicio=P?P.s0:a, fin=P?P.s1:b;
+    const n=Math.max(1,Math.round((fin-inicio)/9));
+    for(const [k,centro] of (P?.centros??[0]).entries()){
+      for(let j=0;j<n;j++){
+        const s=inicio+(j+0.5)*(fin-inicio)/n;
+        sitios.push({s,centro,lado:(i+j+k)%2?1:-1});
+        if(i===0 || (!P && hw(s)>5)) sitios.push({s,centro,lado:(i+j+k)%2?-1:1});
+      }
+    }
+  });
+  return sitios;
+}
+
+// teasMarco: antorchas puestas en un poste (src/mina.js), que miran hacia la entrada: [{ x, y, z }].
+export function ambienteCueva(escena,roca,rangos,pasillos,cx,hw,{ apertura=null, antorchas=[], luzAntorcha=null, copas=[], teasMarco=[] }={}) {
   const teas=[], rayo=new T.Raycaster();
   const hierro=new T.MeshStandardMaterial({color:0x514039,metalness:0.42,roughness:0.56});
   const soporte=mergeGeometries([
@@ -73,29 +92,22 @@ export function ambienteCueva(escena,roca,rangos,pasillos,cx,hw,{ apertura=null,
     if(!pared || pared.distance<1.05) return;
     const x=pared.point.x-lado*0.54;
     if(copas.some(h=>Math.hypot(x-h.x,-s-h.z)<h.r+0.35 && 2.1>h.y0-0.5 && 2.1<h.y1+0.4)) return;
+    poner(x,2.1,-s,lado>0?Math.PI:0,s,-lado*0.28);
+  }
+  function poner(x,y,z,giro,s,offset) {
     const g=new T.Group();
-    g.position.set(x,2.1,-s);
-    g.rotation.y=lado>0?Math.PI:0;
+    g.position.set(x,y,z);
+    g.rotation.y=giro;
     g.add(new T.Mesh(soporte,hierro));
     const fuego=crearFuego(g,0,0,0,{tam:0.52,luz:0,chispas:9});
     const halo=new T.Sprite(new T.SpriteMaterial({map:chispaRedonda(),color:0xff7427,
       blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
     halo.position.set(0,0.24,0); halo.scale.setScalar(2.2); g.add(halo);
     escena.add(g);
-    teas.push({g,halo,fuego,pos:g.position,offset:-lado*0.28,dy:0.24,fuerza:15,alcance:10,s,d:0,brillo:1});
+    teas.push({g,halo,fuego,pos:g.position,offset,dy:0.24,fuerza:15,alcance:10,s,d:0,brillo:1});
   }
-  rangos.forEach(([a,b],i)=>{
-    const P=pasillos[i];
-    const inicio=P?P.s0:a, fin=P?P.s1:b;
-    const n=Math.max(1,Math.round((fin-inicio)/9));
-    for(const [k,centro] of (P?.centros??[0]).entries()){
-      for(let j=0;j<n;j++){
-        const s=inicio+(j+0.5)*(fin-inicio)/n;
-        colocar(s,centro,(i+j+k)%2?1:-1);
-        if(i===0 || (!P && hw(s)>5)) colocar(s,centro,(i+j+k)%2?-1:1);
-      }
-    }
-  });
+  for(const q of sitiosTeas(rangos,pasillos,hw)) colocar(q.s,q.centro,q.lado);
+  for(const q of teasMarco) poner(q.x,q.y,q.z,-Math.PI/2,-q.z,0);
   // Las antorchas de la baranda de la cornisa comparten el mismo pool de luces dinámicas para alumbrar al jugador.
   for(const q of antorchas){
     teas.push({pos:new T.Vector3(q.x-0.3,q.y+0.1,q.z),offset:0,dy:0,fuerza:luzAntorcha?.fuerza??20,alcance:luzAntorcha?.alcance??11,s:-q.z,d:0,brillo:1});
@@ -116,7 +128,7 @@ export function ambienteCueva(escena,roca,rangos,pasillos,cx,hw,{ apertura=null,
     transparent:true,opacity:0.37,depthWrite:false,blending:T.AdditiveBlending}));
   escena.add(nube);
   let centroZ=0;
-  return (t,dt,pos)=>{
+  return Object.assign((t,dt,pos)=>{
     if(!pos) return;
     for(const tea of teas){
       tea.d=tea.pos.distanceTo(pos);
@@ -145,5 +157,5 @@ export function ambienteCueva(escena,roca,rangos,pasillos,cx,hw,{ apertura=null,
     centroZ=pos.z;
     nube.position.set(0.28*Math.sin(t*0.44),0,centroZ);
     polvo.attributes.position.needsUpdate=true;
-  };
+  },{ teas:teas.map((q)=>q.pos) });   // dónde hay fuego (src/oido.js)
 }

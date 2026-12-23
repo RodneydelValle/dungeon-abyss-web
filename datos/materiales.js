@@ -9,6 +9,7 @@ export const MATERIALES = {
   colmillo: { nombre: 'Colmillo',      icono: '🦷', color: '#efe6cf', desc: 'Afilado y duro. Buena punta para una daga.', peso: 0.2 },
   cola:     { nombre: 'Cola de rata',  icono: '〰️', color: '#d89a8a', desc: 'Larga y resistente. Sirve de cordel.' },
   raiz:     { nombre: 'Raíz',          icono: '🌿', color: '#7a5a34', desc: 'Raíces gruesas que atraviesan la roca.', peso: 0.6 },
+  cuerda:   { nombre: 'Cuerda con gancho', icono: '⚓', color: '#d9ac5e', desc: 'Doce metros de cuerda con un gancho de colmillos. Se lanza con G hacia un borde de La Caldera y con E te agarras. Con E apretada la recoges.', peso: 2 },
   piedra:   { nombre: 'Piedra',        icono: '🌑', color: '#8c8780', desc: 'Piedra pesada del suelo de la cueva. Se lanza con G.', peso: 1 },
   hongo:    { nombre: 'Hongo de cueva',icono: '🍄', color: '#6fd6c8', desc: 'Brilla en la oscuridad. Servirá para pociones.', peso: 0.15 },
   flor:     { nombre: 'Flor de cueva', icono: '🌸', color: '#d8c8ff', desc: 'Pálida y fría, brilla apenas. Con un hongo se hace una poción.', peso: 0.05 },

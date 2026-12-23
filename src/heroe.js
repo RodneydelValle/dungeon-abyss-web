@@ -11,17 +11,19 @@
 import * as THREE from 'three';
 import { cargar } from './recursos.js';
 import { limitar } from './util.js';
-import { OJOS, COLORES_PELO } from '../datos/apariencia.js';
-import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES } from '../datos/protagonista.js';
-import { HEROE_BASE, PEINADOS_H, PIEZAS_H } from '../datos/heroe.js';
+import { COLORES_PELO, colorPiel, colorOjos } from '../datos/apariencia.js';
+import { TUNICAS, PANOS, CUEROS, METALES } from '../datos/protagonista.js';
+import { HEROE_BASE, ROPA_BASE, LIBRES, PEINADOS_H, PIEZAS_H, CAMISAS, CHALECOS, BOXERS } from '../datos/heroe.js';
+import { imagenBocas, gestoDe, GESTOS, BOCA_UNIFORMES, BOCA_PINTAR } from './boca.js';
 
 const OJO = ['blanco', 'iris', 'pestana'];
 const PIEL = new THREE.Color('#f3a06c');   // color parejo con que se pintó la piel
+const ORIGINAL = { ...HEROE_BASE, ...ROPA_BASE, ...LIBRES };
 const luz = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 // ---------- lo que comparten todos los héroes ----------
 // Al cambiar el .glb, subir el número: si no, un navegador que ya entró a la web puede juntar el código nuevo con el modelo viejo.
-const MODELO = 'modelos/heroe/heroe.glb?v=2';
+const MODELO = 'modelos/heroe/heroe.glb?v=3';
 let listo = null, D = null;
 export function prepararHeroe() {
   if (!listo) listo = cargar(MODELO).then((g) => {
@@ -41,7 +43,8 @@ export function prepararHeroe() {
         d.pos.set([a.position.getX(j), a.position.getY(j), a.position.getZ(j)], i * 3); d.nor.set([a.normal.getX(j), a.normal.getY(j), a.normal.getZ(j)], i * 3); d.uv.set([a.uv.getX(j), a.uv.getY(j)], i * 2);
         const c = [a.color.getX(j), a.color.getY(j), a.color.getZ(j)]; d.base.set(c, i * 3); suma = suma.map((s, k) => s + c[k]);
         for (let k = 0; k < 4; k++) { d.si[i * 4 + k] = a.skinIndex.getComponent(j, k); d.sw[i * 4 + k] = a.skinWeight.getComponent(j, k); }
-        if (OJO.includes(z)) d.ojo[i] = Math.max(0, (d.pos[i * 3 + 1] - y0) / alto);   // 0 = párpado de abajo, 1 = arriba
+        if (z === 'tinta') d.ojo[i] = -2;   // cejas y la línea de la boca del modelo (esa la tapa la boca 2D)
+        else if (OJO.includes(z)) d.ojo[i] = Math.max(0, (d.pos[i * 3 + 1] - y0) / alto);   // 0 = párpado de abajo, 1 = arriba
       }
       (d.zonas[z] ||= []).push({ desde, hasta: i, suma, n: i - desde }); d.partes.push({ ...partes.get(m), desde, hasta: i });
     }
@@ -85,18 +88,21 @@ export function ponerMedidas(huesos, escala) {
 const cacheColor = new Map();
 function geometria(ap) {
   const puestas = PIEZAS_H.filter((p) => ap.piezas[p.id]).map((p) => p.id), peinado = 'peinado-' + PEINADOS_H[ap.peinado].id;
-  const clave = Object.keys(HEROE_BASE).map((k) => ap[k]).join() + puestas.join() + peinado;
+  const clave = Object.keys(ORIGINAL).map((k) => ap[k]).join() + puestas.join() + peinado;
   if (!cacheColor.has(clave)) {
     if (cacheColor.size > 30) cacheColor.delete(cacheColor.keys().next().value);   // el creador prueba muchos
     const co = D.base.slice(), c = new THREE.Color();
     // Repinta una zona con otro color, guardando lo claro y lo oscuro de cada triángulo.
     const pintar = (zona, hex) => { const l = D.zonas[zona]; if (!l) return; c.set(hex); for (const z of l) for (let i = z.desde; i < z.hasta; i++) { const k = limitar(luz(co[i * 3], co[i * 3 + 1], co[i * 3 + 2]) / l.luz, 0, 2.2); co[i * 3] = Math.min(1, c.r * k); co[i * 3 + 1] = Math.min(1, c.g * k); co[i * 3 + 2] = Math.min(1, c.b * k); } };
-    const cambia = (campo) => ap[campo] !== HEROE_BASE[campo];
-    if (cambia('piel')) { c.set(PIELES_P[ap.piel].color); for (const z of D.zonas.piel) for (let i = z.desde; i < z.hasta; i++) { co[i * 3] = Math.min(1, co[i * 3] * c.r / PIEL.r); co[i * 3 + 1] = Math.min(1, co[i * 3 + 1] * c.g / PIEL.g); co[i * 3 + 2] = Math.min(1, co[i * 3 + 2] * c.b / PIEL.b); } }
+    const cambia = (campo) => ap[campo] !== ORIGINAL[campo];
+    if (cambia('piel') || ap.pielLibre) { c.set(colorPiel(ap)); for (const z of D.zonas.piel) for (let i = z.desde; i < z.hasta; i++) { co[i * 3] = Math.min(1, co[i * 3] * c.r / PIEL.r); co[i * 3 + 1] = Math.min(1, co[i * 3 + 1] * c.g / PIEL.g); co[i * 3 + 2] = Math.min(1, co[i * 3 + 2] * c.b / PIEL.b); } }
     if (cambia('colorPelo')) pintar('pelo', COLORES_PELO[ap.colorPelo].color);
-    if (cambia('ojos')) pintar('iris', OJOS[ap.ojos].color);
+    if (cambia('ojos') || ap.ojosLibre) pintar('iris', colorOjos(ap));
     if (cambia('tunica')) { const t = TUNICAS[ap.tunica]; pintar('tela', t.color); pintar('ribete', t.ribete); pintar('pantalon', t.pantalon); }
     if (cambia('pano')) pintar('rojo', PANOS[ap.pano].color);
+    if (cambia('colorCamisa')) pintar('lino', CAMISAS[ap.colorCamisa].color);
+    if (cambia('colorChaleco')) pintar('jubon', CHALECOS[ap.colorChaleco].color);
+    if (cambia('colorBoxer')) pintar('boxer', BOXERS[ap.colorBoxer].color);
     if (cambia('cuero')) pintar('cuero', CUEROS[ap.cuero].color);
     if (cambia('metal')) { pintar('metal', METALES[ap.metal].color); pintar('oro', METALES[ap.metal].hebilla); }
     const g = new THREE.BufferGeometry();
@@ -118,19 +124,20 @@ function geometria(ap) {
 // cuelga justo encima, no le quema el pelo ni le deja la cara negra (TOPE = lo más que aclara una luz).
 // cierra (0-1) baja los párpados: sobre los ojos se pinta piel, con la pestaña en el borde.
 const PROPIO = 0.42, TOPE = 0.9;
-function material(lado, cierra, piel) {
+function material(lado, cierra, piel, boca) {   // boca: solo la lleva el material de la cara (el de la ropa no)
   const m = new THREE.MeshStandardMaterial({ map: D.mapa, vertexColors: true, roughness: 0.9, metalness: 0, side: lado });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.cierra = cierra; sh.uniforms.colorPiel = piel;
-    sh.vertexShader = 'attribute float ojo;\nvarying float vOjo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOjo = ojo;');
-    sh.fragmentShader = 'varying float vOjo;\nuniform float cierra;\nuniform vec3 colorPiel;\n' + sh.fragmentShader
+    if (boca) { sh.uniforms.boca = boca; sh.uniforms.bocas = { value: imagenBocas() }; }
+    sh.vertexShader = `attribute float ojo;\nvarying float vOjo;\n${boca ? 'varying vec3 vReposo;\n' : ''}` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  vOjo = ojo;${boca ? '\n  vReposo = position;' : ''}`);
+    sh.fragmentShader = `varying float vOjo;\nuniform float cierra;\nuniform vec3 colorPiel;\n${boca ? BOCA_UNIFORMES : ''}` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-  if (vOjo > -0.5 && cierra > 0.01) { float borde = mix(1.4, 0.0, cierra); if (vOjo > borde) diffuseColor.rgb = vOjo < borde + 0.2 ? vec3(0.012, 0.004, 0.004) : colorPiel; }`)
+  if (vOjo > -0.5 && cierra > 0.01) { float borde = mix(1.4, 0.0, cierra); if (vOjo > borde) diffuseColor.rgb = vOjo < borde + 0.2 ? vec3(0.012, 0.004, 0.004) : colorPiel; }${boca ? '\n  float esTinta = step(vOjo, -1.5);' + BOCA_PINTAR : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   { vec3 pesoLuz = vec3(0.2126, 0.7152, 0.0722); float llega = dot(reflectedLight.directDiffuse, pesoLuz) / (dot(diffuseColor.rgb, pesoLuz) + 0.0005);
     float baja = 1.0 / (1.0 + llega / ${TOPE.toFixed(2)}); reflectedLight.directDiffuse *= baja; reflectedLight.directSpecular *= baja * 0.5; totalEmissiveRadiance += diffuseColor.rgb * ${PROPIO.toFixed(2)}; }`);
   };
-  m.customProgramCacheKey = () => 'heroe';
+  m.customProgramCacheKey = () => (boca ? 'heroe-boca' : 'heroe');
   return m;
 }
 
@@ -139,16 +146,16 @@ const ALZA = 0.05;   // radianes que alza la cabeza (los clips la traen gacha y 
 export function crearHeroe({ modelo, huesos, raizHuesos }) {
   const escala = new THREE.Matrix4().makeScale(...[0, 0, 0].map(() => 1 / raizHuesos.scale.x));
   const esqueleto = new THREE.Skeleton(D.huesos.map((h) => huesos.get(h.nombre)), D.huesos.map((h) => escala.clone().multiply(h.inversa)));
-  const cierra = { value: 0 }, piel = { value: new THREE.Color() };
-  const cuerpo = new THREE.SkinnedMesh(new THREE.BufferGeometry(), [material(THREE.FrontSide, cierra, piel), material(THREE.DoubleSide, cierra, piel)]);
+  const cierra = { value: 0 }, piel = { value: new THREE.Color() }, boca = { value: 0 };
+  const cuerpo = new THREE.SkinnedMesh(new THREE.BufferGeometry(), [material(THREE.FrontSide, cierra, piel, boca), material(THREE.DoubleSide, cierra, piel)]);
   cuerpo.name = 'heroe'; cuerpo.frustumCulled = false; cuerpo.renderOrder = 2;   // después de su sombra redonda (src/avatar.js)
   cuerpo.bind(esqueleto, new THREE.Matrix4()); modelo.add(cuerpo);
 
-  function aplicar(a) { cuerpo.geometry = geometria(a); piel.value.set(a.piel === HEROE_BASE.piel ? PIEL : PIELES_P[a.piel].color); }
+  function aplicar(a) { cuerpo.geometry = geometria(a); piel.value.set(a.piel === HEROE_BASE.piel && !a.pielLibre ? PIEL : colorPiel(a)); }
 
   // ---- movimiento propio: pestañeo, cabeza y no hundirse en el piso ----
   const cab = huesos.get('Head'), qClip = new THREE.Quaternion(), qPuesto = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), eje = new THREE.Vector3(), v = new THREE.Vector3();
-  let pestaneo = 2 + Math.random() * 3, dolor = 0, nAntes = -1, sube = 0;
+  let pestaneo = 2 + Math.random() * 3, dolor = 0, nAntes = -1, sube = 0, tAnim = 0, gestoFijo = null;
   function alzarCabeza() {
     if (cab.quaternion.equals(qPuesto)) cab.quaternion.copy(qClip); else qClip.copy(cab.quaternion);   // si el clip no la movió, no se acumula
     cab.getWorldQuaternion(q1).invert(); modelo.getWorldQuaternion(q2); eje.set(1, 0, 0).applyQuaternion(q1.multiply(q2));
@@ -169,12 +176,15 @@ export function crearHeroe({ modelo, huesos, raizHuesos }) {
     const an = registro?.anim || '', muere = /^Death/.test(an), rueda = /^Dodge/.test(an);
     if (!muere && !rueda) alzarCabeza();
     if (muere || rueda || sube > 0) apoyar(dt, muere || rueda);
-    if (registro && registro.n !== nAntes) { nAntes = registro.n; if (/^Hit/.test(an)) dolor = 0.4; }
+    if (registro && registro.n !== nAntes) { nAntes = registro.n; tAnim = 0; if (/^Hit/.test(an)) dolor = 0.4; }
+    tAnim += dt; if (gestoFijo === null) boca.value = GESTOS.indexOf(gestoDe(an, tAnim));
     dolor -= dt; pestaneo -= dt; if (pestaneo < -0.14) pestaneo = 2.2 + Math.random() * 3.6;
     const meta = muere ? 1 : dolor > 0 ? 0.85 : pestaneo < 0 ? 1 : 0;
     cierra.value += (meta - cierra.value) * Math.min(1, dt * 32);
   }
+  // Deja una boca fija (el nombre está en GESTOS, src/boca.js) o, con null, la que toque según lo que hace.
+  function gesto(g) { gestoFijo = g; if (g !== null) boca.value = Math.max(0, GESTOS.indexOf(g)); }
   function mostrar(si) { cuerpo.visible = si; }
   function quitar() { cuerpo.removeFromParent(); cuerpo.material.forEach((m) => m.dispose()); esqueleto.dispose(); raizHuesos.position.y = 0; }
-  return { cuerpo, aplicar, animar, mostrar, quitar, cierra, get sube() { return sube; }, get triangulos() { return cuerpo.geometry.index.count / 3; } };
+  return { cuerpo, aplicar, animar, mostrar, gesto, boca, quitar, cierra, get sube() { return sube; }, get triangulos() { return cuerpo.geometry.index.count / 3; } };
 }

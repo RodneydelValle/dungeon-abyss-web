@@ -193,6 +193,7 @@ export async function crearCriaturas(escena, cueva, piso, camara) {
 
   // Un golpe cuerpo a cuerpo de un jugador (el local o, en el anfitrión, el de un invitado): todo lo que esté al frente,
   // o todo lo que esté alrededor si arma.giro (Tajo giratorio).
+  let golpeado = null;   // de qué criatura fue el último golpe que acertó (para el sonido)
   function golpear(posJ, yawJ, arma, deQuien = null) {
     let aciertos = 0;
     const fx = Math.sin(yawJ), fz = Math.cos(yawJ);
@@ -204,7 +205,7 @@ export async function crearCriaturas(escena, cueva, piso, camara) {
       if (dist > arma.alcance + c.d.radio) continue;
       if (!arma.giro && (dx * fx + dz * fz) / dist < Math.cos(1.15) && dist > 0.7) continue;
       if (ataques.esquivar(c, posJ)) continue;   // la rata a veces se corre de costado
-      if (dañar(c, { daño: arma.daño, empuje: arma.empuje, dx: dx / dist, dz: dz / dist, espalda: !!arma.espalda }, deQuien)) aciertos++;
+      if (dañar(c, { daño: arma.daño, empuje: arma.empuje, dx: dx / dist, dz: dz / dist, espalda: !!arma.espalda }, deQuien)) { aciertos++; golpeado = c.tipo; }
     }
     return aciertos;
   }
@@ -518,6 +519,7 @@ export async function crearCriaturas(escena, cueva, piso, camara) {
     // Su lugar vuelve a llenarse como si hubiera muerto (src/reaparicion.js). Los invitados la dejan de ver en la foto.
     retirar: (c) => { if (porId.get(c?.id) === c) quitar(c); },
     get esAnfitrion() { return anfitrion; },
+    get golpeado() { return golpeado; },
     vivas: () => lista.filter((c) => c.viva()),
   };
 }

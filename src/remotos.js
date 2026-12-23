@@ -1,6 +1,7 @@
 // Los otros jugadores: avatar, nombre flotante con su vida, y movimiento suavizado entre mensajes.
 import * as THREE from 'three';
 import { crearAvatar } from './avatar.js';
+import { armaduraDeBits } from '../datos/armaduras.js';
 import { anguloHacia } from './util.js';
 
 // alMorder(id, daño, x, z): el anfitrión avisa a ese jugador que una rata lo mordió.
@@ -58,6 +59,7 @@ export function crearRemotos(escena, { alMorder, sueloEn } = {}) {
     r.cuerda = m.cuerda;
     if (r.av && !r.cargando) {
       if (m.arma !== r.arma) { r.arma = m.arma; r.av.equipar(m.arma); }
+      if ((m.armadura | 0) !== (r.armadura | 0)) { r.armadura = m.armadura | 0; r.av.vestirArmadura(armaduraDeBits(r.armadura)); }
       if (!!m.luz !== !!r.luz) { r.luz = !!m.luz; r.av.antorcha(r.luz); }
       if (m.anim && m.n !== r.n) { r.n = m.n; r.av.reproducir(m.anim, { una: m.una, velocidad: m.vel, fundido: m.una ? 0.08 : 0.18 }); }
     }

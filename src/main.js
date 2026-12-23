@@ -4,6 +4,7 @@ import piso from '../datos/pisos/piso1.js';
 import datosIsla from '../datos/isla.js';
 import { MATERIALES } from '../datos/materiales.js';
 import { PUNOS, RECETAS, ARMAS, armaPorId, durabilidadDe, RECETAS_OBJETOS, municionesDe } from '../datos/recetas.js';
+import { ARMADURAS, armaduraPorId, proteccionDe } from '../datos/armaduras.js';
 import { HERRAMIENTAS, ARMERIA, PRECIO_AFILAR } from '../datos/tienda.js';
 import { CRIATURAS } from '../datos/criaturas.js';
 import { cargarTodos } from './recursos.js';
@@ -23,6 +24,8 @@ import { crearCriaturas } from './criaturas.js';
 import { crearProyectiles } from './proyectiles.js';
 import { crearLanzar } from './lanzar.js';
 import { LANZAR_OBJETO } from '../datos/lanzar.js';
+import { crearCuerdas } from './cuerdas.js';
+import { CUERDA, CUERDA_LIBRE } from '../datos/cuerda.js';
 import { crearBolsas, masEntera } from './bolsas.js';
 import { crearMochila } from './mochila.js';
 import { crearTirados } from './tirados.js';
@@ -33,7 +36,8 @@ import { PERSONAJES, crearAvatar } from './avatar.js';
 import { crearHud } from './hud.js';
 import { crearProgreso } from './progreso.js';
 import { statPorId } from '../datos/progreso.js';
-import { iniciarSonido, cambiarAmbiente, fijarVolumen, sfx } from './sonido.js';
+import { iniciarSonido, cambiarAmbiente, fijarVolumen, sfx, oyente, bucle } from './sonido.js';
+import { crearOido } from './oido.js';
 import { ajustes, alCambiar, CALIDADES } from './ajustes.js';
 import { crearPortada } from './portada.js';
 import { crearHabilidades } from './habilidades.js';
@@ -186,6 +190,11 @@ const tirados = crearTirados({ mallaDe: objetos.mallaBotin, grupoDe, grupos: [gr
 hud.carga(0.94);
 const npcs = await crearNpcs(isla.grupo, camara, datosIsla.npcs, isla.O);
 const red = crearRed();
+// La cuerda con gancho (src/cuerdas.js): se lanza con G, cuelga con física y con E te agarras.
+const cuerdas = crearCuerdas({ volcan, grupo: grupoCaldera, red, sfx, avisar: (que) => {
+  if (que === 'corta') hud.toast('Hasta aquí llega la cuerda: Espacio para soltarte', '#e5a33a');
+  else hud.toast(que ? 'El gancho quedó firme: E junto a él para bajar' : 'Aquí no hay un borde: la cuerda quedó en el suelo. E para recogerla', que ? '#cfe6ff' : '#e5a33a');
+} });
 const remotos = crearRemotos(escena, {
   alMorder: (id, daño, x, z) => red.enviar({ t: 'mordida', para: id, daño, x, z }),
   sueloEn: (p) => (enVolcan(p) ? volcan.altura(p.x, p.z) : mundo.apoyo(p, 0.02)),   // su sombra se queda en el suelo
@@ -244,7 +253,7 @@ const mundo = {
   },
   suelo: (p) => (enVolcan(p) ? volcan : null),   // el suelo con alturas (jugador.js cae con gravedad ahí)
   // Fuera del volcán: el tope de caja o barril donde se apoyan los pies (src/isla.js; en la cueva, el suelo en 0).
-  apoyo: (p, paso) => (enIsla(p) ? isla.apoyo(p, paso) : 0),
+  apoyo: (p, paso) => (enIsla(p) ? isla.apoyo(p, paso) : cueva.apoyo(p)),
   pasilloEn: (x, s) => cueva.pasilloEn(x, s),   // para no apuntar a una criatura de otro pasillo (detrás de un muro)
   vista: (a, b) => (enLaberinto(a) ? laberinto.vista(a, b) : true),   // ni a una del laberinto tapada por un muro
 };
@@ -263,7 +272,7 @@ volcan.alBorde = (tipo) => {
 // Compila los materiales con la luz de cada mundo mientras carga. Si no, el primer cambio de zona congela
 // el juego uno o dos segundos (y en ese rato no se manda la posición a los amigos).
 const modelosCompaneros = await cargarModelosCompaneros(escena);   // compañeros de Domar (src/companeros.js)
-proyectiles.preparar(true); bolsas.preparar(true); tirados.preparar(true); prepararCompaneros(modelosCompaneros, true);
+proyectiles.preparar(true); bolsas.preparar(true); tirados.preparar(true); cuerdas.preparar(true); prepararCompaneros(modelosCompaneros, true);
 lienzo.style.visibility = 'hidden';   // los cuadros de prueba de abajo no se ven (detrás del panel de inicio quedaba un destello)
 // Una muestra de cada criatura de la zona frente a la cámara: así sus materiales también se compilan con esa luz (las
 // criaturas se crean recién al entrar al juego; sin esto, el primer esqueleto que se veía trababa el juego ~0,5 s).
@@ -299,7 +308,7 @@ for (const z of ['cueva', 'volcan', 'isla', 'laberinto']) {
 }
 avMuestra.eliminar();
 lienzo.style.visibility = '';
-proyectiles.preparar(false); bolsas.preparar(false); tirados.preparar(false); prepararCompaneros(modelosCompaneros, false);
+proyectiles.preparar(false); bolsas.preparar(false); tirados.preparar(false); cuerdas.preparar(false); prepararCompaneros(modelosCompaneros, false);
 // Vista del campamento mientras se elige nombre y apariencia.
 aplicarAmbiente('isla');
 camara.position.set(isla.O.x + 11, 3.4, isla.O.z + 11);
@@ -309,6 +318,7 @@ camara.lookAt(isla.O.x - 3, 1.6, isla.O.z - 6);
 let jugador = null;
 const inventario = {};
 const bolsa = { monedas: 0, herramientas: new Set() };   // las herramientas no pesan: van aparte de la mochila
+const armadura = { hechas: new Set(), puestas: new Set() };   // ids de datos/armaduras.js: las que ya fabricó y las que lleva
 const estadoArmas = {};        // id → { dur, filo }: golpes que le quedan antes de romperse y antes de perder el filo
 const oidos = new Set();       // gente del campamento cuya charla ya escuchaste (después, E abre su tienda)
 let pisoMax = 0;               // el piso más hondo al que llegaste (desbloquea armas de Maira)
@@ -334,7 +344,7 @@ function aplicarEfectos() {
   if (e.estaminaMax > est.estaminaMax) est.estamina += e.estaminaMax - est.estaminaMax;
   est.estaminaMax = e.estaminaMax;
   est.estamina = Math.min(est.estamina, est.estaminaMax);
-  Object.assign(jugador.mods, { velocidad: e.velocidad, esquive: e.esquive, reduccion: e.reduccion });
+  Object.assign(jugador.mods, { velocidad: e.velocidad, esquive: e.esquive, reduccion: 1 - (1 - e.reduccion) * (1 - proteccionDe([...armadura.puestas])) });
   hud.vida(est.vida, est.vidaMax);
 }
 // Experiencia por cazar: cada criatura da la suya hasta que llegas al nivel del piso (o a su nivelTope).
@@ -374,7 +384,7 @@ function abrirPersonaje() {
   modo = 'personaje';
   if (bloqueado()) document.exitPointerLock();
   panelPersonaje = hud.abrirPersonaje({ progreso, alSubir: subirStat, alCerrar: cerrarPersonaje,
-    extra: (id) => habilidades.panelStat(id) + companeros.panelStat(id), alElegir: (id) => { if (habilidades.elegir(id)) guardarPronto(); } });
+    extra: (id) => habilidades.panelStat(id) + companeros.panelStat(id) + (id === 'resistencia' && armadura.puestas.size ? `<div class="nota">Tu armadura frena además un ${Math.round(proteccionDe([...armadura.puestas]) * 100)} %.</div>` : ''), alElegir: (id) => { if (habilidades.elegir(id)) guardarPronto(); } });
 }
 function cerrarPersonaje() { hud.cerrarPersonaje(); panelPersonaje = null; empezar(); }
 
@@ -386,7 +396,8 @@ const mochilaUI = crearMochila({ inv: inventario, alTirar: (id, n) => tirarDeMoc
 // Lanzar con G (src/lanzar.js): lo marcado en la mochila, o una piedra.
 const lanzar = crearLanzar({
   jugador: () => jugador, inventario, criaturas, proyectiles, red, hud, sfx, alCambio: () => { pintarMochila(); sucio = true; },
-  dondeNo: (p) => (enIsla(p) ? 'En la isla no se lanza nada: guárdalo para la cueva' : null),   // en la caldera sí: lo lanzado cae sobre su suelo
+  dondeNo: (p, id) => (enIsla(p) ? 'En la isla no se lanza nada: guárdalo para la cueva' : id === 'cuerda' && !enVolcan(p) ? `La cuerda se usa en ${piso2.nombre}: aquí no hay bordes por donde bajar` : null),
+  alLanzarCuerda: (pos, yaw) => cuerdas.lanzar(pos, yaw),   // en la caldera sí: lo lanzado cae sobre su suelo
 });
 let avisoLlena = -99;
 function cabeEnMochila(id, siempreAvisar = false) {   // siempreAvisar: con E (el botín que pasa cerca avisa cada 3 s)
@@ -537,6 +548,27 @@ function fabricar(id) {
   return true;
 }
 
+// ---------- armadura (datos/armaduras.js): se fabrica en la mesa con martillo; ya hecha, el mismo botón la saca y la pone ----------
+function ponerArmadura() { jugador.vestirArmadura([...armadura.puestas]); aplicarEfectos(); }
+function fabricarArmadura(id) {
+  const a = armaduraPorId(id);
+  if (!a || !jugador) return false;
+  if (armadura.hechas.has(id)) {
+    if (!armadura.puestas.delete(id)) armadura.puestas.add(id);
+  } else {
+    if (!bolsa.herramientas.has('martillo')) { hud.toast('Sin martillo no se puede fabricar: lo vende Tobías', '#e5a33a'); return false; }
+    if (!Object.entries(a.ingredientes).every(([m, n]) => (inventario[m] || 0) >= n)) return false;
+    for (const [m, n] of Object.entries(a.ingredientes)) inventario[m] -= n;
+    armadura.hechas.add(id); armadura.puestas.add(id);
+    hud.toast(`Fabricaste: ${a.nombre}. Frena un ${Math.round(a.protege * 100)} % del daño`, '#ffd27a');
+    sfx.fabricar();
+    pintarMochila();
+  }
+  ponerArmadura();
+  guardarPronto();
+  return true;
+}
+
 // ---------- objetos que se usan (poción de vida, venda): se fabrican en la mesa sin martillo y se usan con 7 y 8 ----------
 // Lo que cura cada uno está en datos/materiales.js (campo usar). La venda cura de a poco (vendaActiva).
 let vendaActiva = null, proximoObjeto = 0;
@@ -572,7 +604,7 @@ function usarObjeto(id) {
   if (u.en > 0) vendaActiva = { porSeg: u.cura / u.en, resta: u.cura };
   else curar(u.cura);
   hud.toast(`Usaste: ${m.nombre}`, m.color);
-  sfx.curar();
+  sfx.curar(id);
   pintarMochila();
   sucio = true;
   return true;
@@ -738,8 +770,11 @@ let sucio = false, relojGuardar = 0;
 let guardadoActivo = GUARDAR;   // se apaga si ya hay alguien conectado con tu mismo nombre
 const claveLocal = () => `mazmorra_partida:${miNombre.toLowerCase()}`;
 function partidaActual() {
+  const inv = { ...inventario }, puestas = cuerdas.mias();
+  if (puestas) inv.cuerda = (inv.cuerda || 0) + puestas;   // las cuerdas que dejaste puestas vuelven contigo al cargar
   return {
-    version: 1, nombre: miNombre, guardado: Date.now(), monedas: bolsa.monedas, inventario: { ...inventario }, herramientas: [...bolsa.herramientas],
+    version: 1, nombre: miNombre, guardado: Date.now(), monedas: bolsa.monedas, inventario: inv, herramientas: [...bolsa.herramientas],
+    armadura: { hechas: [...armadura.hechas], puestas: [...armadura.puestas] },
     armas: JSON.parse(JSON.stringify(estadoArmas)), arma: jugador?.arma.id || 'punos', pisoMax, oidos: [...oidos],
     stats: { cazadas: stats.cazadas, juntados: stats.juntados }, progreso: progreso.exportar(),
     bolsas: bolsas.exportar(),
@@ -768,6 +803,8 @@ function cargarPartida(p) {
     jugador.desbloqueadas.add(id);
     estadoArmas[id] = { dur: entero(e.dur, 1, durabilidadDe(a)), filo: entero(e.filo, 0, a.filo || 0) };
   }
+  for (const a of ARMADURAS) if (p.armadura?.hechas?.includes(a.id)) { armadura.hechas.add(a.id); if (p.armadura.puestas?.includes(a.id)) armadura.puestas.add(a.id); }
+  if (armadura.puestas.size) jugador.vestirArmadura([...armadura.puestas]);   // lo que protege lo pone aplicarEfectos, después de cargar
   pisoMax = entero(p.pisoMax, 0, 99);
   for (const id of p.oidos || []) oidos.add(String(id));
   stats.cazadas = entero(p.stats?.cazadas, 0, 1e7);
@@ -784,7 +821,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && suc
 
 // Botín: el anfitrión lo sortea; cada jugador recibe su propia copia (nadie le quita el botín a otro).
 function procesarMuerte(m) {
-  sfx.muerteRata(m.tipo);
+  sfx.muerteRata(m.tipo, m);
   if (m.por === red.id || (!red.conectado && m.por == null) || (!red.conectado && m.por === 'local')) { stats.cazadas++; ganarXpPorCaza(m.tipo || 'rata'); }
   despues(0.8, () => { for (const [mat, n] of m.botin) objetos.soltarBotin(mat, n, m.x, m.z); });
 }
@@ -795,8 +832,8 @@ criaturas.callbacks.alMorir = (c, por) => {
   red.enviar(m);
   procesarMuerte(m);
 };
-criaturas.callbacks.alChillar = (c) => sfx.chillido(c.tipo);
-criaturas.callbacks.alMorder = (c, j) => { if (j === jugador) { sfx.mordida(); companeros.mordido(c.id); } };
+criaturas.callbacks.alChillar = (c) => sfx.chillido(c.tipo, c.pos);
+criaturas.callbacks.alMorder = (c, j) => { if (j === jugador) { sfx.mordida(c.tipo); companeros.mordido(c.id); } };
 
 // ---------- habilidades de nivel 3 (src/habilidades.js): tecla Q; Golpe por la espalda es pasiva ----------
 const habilidades = crearHabilidades({ progreso, jugador: () => jugador, hud, sfx, escena });
@@ -850,7 +887,7 @@ function caeAlSuelo(p) {
 function municionQueSale(armaBase) { return municionesDe(armaBase).find((m) => (inventario[m] || 0) > 0) ?? null; }
 function acertarProyectil(p, c) {
   const golpe = { daño: p.daño, empuje: p.empuje, dx: p.dx, dz: p.dz, ...efectoDeHechizo(p.hechizo) };
-  if (red.soyAnfitrion) { if (criaturas.dañar(c, golpe, red.id ?? 'local')) { sfx.golpe(); gastarArma(p.aid); } }
+  if (red.soyAnfitrion) { if (criaturas.dañar(c, golpe, red.id ?? 'local')) { sfx.golpe(c.tipo); gastarArma(p.aid); } }
   else red.enviar({ t: 'flechazo', para: 'anfitrion', cid: c.id, x: +p.x.toFixed(2), z: +p.z.toFixed(2), daño: golpe.daño, empuje: golpe.empuje, dx: +p.dx.toFixed(3), dz: +p.dz.toFixed(3), aid: p.aid, hechizo: p.hechizo ?? undefined });
   caeAlSuelo(p);
 }
@@ -889,6 +926,13 @@ function recogerBolsa(b) {
   guardar();
 }
 
+// Un golpe que dio en algo: el del arma (si es de mano; un flechazo ya sonó al salir) más el del impacto. Las armas de mano
+// y los puños no suenan al aire (pedido del dueño, 22-12).
+function suenaGolpe(aid, tipo) {   // tipo = la criatura que recibió el golpe: suena a carne, hueso o madera
+  const a = armaPorId(aid);
+  if (a && !a.arma.proyectil) sfx.ataque(a.familia);
+  sfx.golpe(tipo);
+}
 function prepararJugador() {
   jugador.callbacks.puedeAtacar = (a) => {
     if (!municionesDe(a.arma).length || municionQueSale(a.arma)) return true;
@@ -899,16 +943,17 @@ function prepararJugador() {
   jugador.callbacks.alGolpear = (pos, yaw, armaBase, objetivo, especial) => {
     if (especial?.lanzar) { lanzar.soltar(pos, yaw, armaBase, objetivo, especial); return; }   // G: sale de la mano lo lanzado
     if (armaBase.proyectil) { disparar(pos, yaw, armaBase, objetivo, especial?.id ?? null); return; }   // especial con proyectil = un hechizo
-    sfx.ataque(jugador.arma.familia);
     const id = jugador.arma.id, ef = progreso.efectos(), base = dañoEfectivo(id, especial ? jugador.arma.arma : armaBase);
     let arma = { ...base, daño: +(base.daño * ef.dañoCuerpo * (jugador.arma.familia === 'espada' ? ef.dañoEspada : 1)).toFixed(2) };
     if (especial) { arma = habilidades.armaDe(especial, arma); habilidades.efecto(especial, pos, arma.alcance); }
     if (habilidades.espalda()) arma.espalda = true;
     const veces = especial?.desgaste ?? 1;   // golpes que le cuesta al arma
-    if (red.soyAnfitrion) { if (criaturas.golpear(pos, yaw, arma, red.id ?? 'local') > 0) { sfx.golpe(); for (let i = 0; i < veces; i++) gastarArma(id); } }
+    if (red.soyAnfitrion) { if (criaturas.golpear(pos, yaw, arma, red.id ?? 'local') > 0) { suenaGolpe(id, criaturas.golpeado); for (let i = 0; i < veces; i++) gastarArma(id); } }
     else red.enviar({ t: 'golpe', para: 'anfitrion', x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), yaw: +yaw.toFixed(3), arma: { daño: arma.daño, alcance: arma.alcance, empuje: arma.empuje, giro: arma.giro ? 1 : 0, espalda: arma.espalda ? 1 : 0 }, aid: id, veces });
   };
-  jugador.callbacks.alBlandir = () => sfx.blandir();
+  jugador.callbacks.alBlandir = (a) => { if (a.arma.proyectil) sfx.blandir(); };   // al aire, solo el arco y el bastón
+  let roce = 0;
+  jugador.callbacks.alDeslizar = (fuerza) => { if (tiempo > roce) { roce = tiempo + 0.09; sfx.roce(fuerza); } };   // bajando por la cuerda
   jugador.callbacks.alEsquivar = () => sfx.esquiva();
   jugador.callbacks.alEsquivarSolo = () => { sfx.esquiva(); hud.toast('¡Esquivaste!', '#bfe8ff'); };
   jugador.callbacks.alSinEstamina = () => hud.sinEstamina();
@@ -955,9 +1000,9 @@ red.on('ratas', (m) => { if (!red.soyAnfitrion) criaturas.aplicarFoto(m.l); });
 red.on('golpe', (m) => {
   if (!red.soyAnfitrion || !m.arma) return;
   const a = m.arma, arma = { daño: Math.min(20, Math.max(0, +a.daño || 0)), alcance: Math.min(3.5, Math.max(0, +a.alcance || 0)), empuje: Math.min(3, Math.max(0, +a.empuje || 0)), giro: !!a.giro, espalda: !!a.espalda };
-  if (criaturas.golpear({ x: m.x, z: m.z }, m.yaw, arma, m.de) > 0) red.enviar({ t: 'acierto', para: m.de, aid: m.aid, veces: m.veces });
+  if (criaturas.golpear({ x: m.x, z: m.z }, m.yaw, arma, m.de) > 0) red.enviar({ t: 'acierto', para: m.de, aid: m.aid, veces: m.veces, tipo: criaturas.golpeado });
 });
-red.on('acierto', (m) => { sfx.golpe(); for (let i = 0; i < Math.min(3, Math.max(1, m.veces || 1)); i++) gastarArma(m.aid); });
+red.on('acierto', (m) => { suenaGolpe(m.aid, m.tipo); for (let i = 0; i < Math.min(3, Math.max(1, m.veces || 1)); i++) gastarArma(m.aid); });
 red.on('espalda', () => habilidades.avisarEspalda());
 // Disparos: los demás dibujan una copia que solo se ve; el anfitrión aplica el daño de los aciertos de los invitados.
 red.on('disparo', (m) => zonaDe(m) === zonaActual && proyectiles.disparar({ tipo: m.tipo, x: m.x, z: m.z, y: m.y, dx: m.dx, dz: m.dz, vel: m.vel, alcance: m.alcance, distBlanco: m.distBlanco, yBlanco: m.yBlanco, mat: m.mat, arco: m.arco, mio: false }));
@@ -968,7 +1013,7 @@ red.on('flechazo', (m) => {
   const golpe = { daño: Math.min(20, Math.max(0, +m.daño || 0)), empuje: Math.min(3, Math.max(0, +m.empuje || 0)), dx: +m.dx || 0, dz: +m.dz || 0 };
   // Un hechizo: el invitado solo dice cuál; la quemadura, el congelado y el empuje salen de los datos del anfitrión.
   if (m.hechizo) Object.assign(golpe, efectoDeHechizo(String(m.hechizo)));
-  if (criaturas.dañar(c, golpe, m.de)) red.enviar({ t: 'acierto', para: m.de, aid: m.aid });
+  if (criaturas.dañar(c, golpe, m.de)) red.enviar({ t: 'acierto', para: m.de, aid: m.aid, tipo: c.tipo });
 });
 red.on('mordida', (m) => { if (jugador?.recibirDano(m.daño, m.x, m.z)) { sfx.mordida(); companeros.mordido(null, m.x, m.z); } });
 // Domar: el anfitrión decide la captura con la red y aplica la mordida del compañero de un invitado.
@@ -1077,7 +1122,7 @@ function abrirMesa() {
   if (bloqueado()) document.exitPointerLock();
   panelMesa = hud.abrirMesa({
     inv: inventario, desbloqueadas: jugador.desbloqueadas, estado: estadoArmas, martillo: () => bolsa.herramientas.has('martillo'),
-    alFabricar: (id) => fabricar(id), alFabricarObjeto: (id) => fabricarObjeto(id), alAfilar: (id) => afilar(id), alCerrar: cerrarMesa,
+    armadura, alArmadura: (id) => fabricarArmadura(id), alFabricar: (id) => fabricar(id), alFabricarObjeto: (id) => fabricarObjeto(id), alAfilar: (id) => afilar(id), alCerrar: cerrarMesa,
   });
 }
 function cerrarMesa() { hud.cerrarMesa(); panelMesa = null; empezar(); }
@@ -1104,7 +1149,9 @@ function interactuable() {
   const ti = tirados.cercano(p.x, p.z);   // lo que tiraste de la mochila
   if (ti) return { tipo: 'tirado', tirado: ti, texto: `Recoger ${MATERIALES[ti.id].nombre.toLowerCase()} × ${ti.n}` };
   if (enVolcan(p)) {
-    if (!jugador.caida.enSuelo) return null;   // en el aire, nada
+    const cu = cuerdas.cercana(p, jugador.caida.enSuelo);   // también en el aire: de un salto te agarras
+    if (cu) return { tipo: 'cuerda_libre', ...cu, texto: textoCuerda(cu) };
+    if (!jugador.caida.enSuelo) return null;   // en el aire, nada más
     const ic = interaccionCaldera(volcan, p, `piso ${piso.id}`);   // la cuerda, la boca de vuelta y la bajada (src/caldera.js)
     if (ic) return ic;
     const n = objetos.masCercano(p.x, p.z, 1.8, p.y);   // las ramas de madera de los bosques
@@ -1137,6 +1184,36 @@ function interactuable() {
   return n ? { tipo: 'nodo', nodo: n, texto: n.texto } : null;
 }
 
+// La cuerda con gancho: E te agarra (desde el gancho, para bajar; desde la cuerda, para subir) y, si es tuya, E apretada
+// la recoge. Mientras cuelgas, los controles van en el aviso de abajo.
+let esperaE = null;   // E apretada junto a tu cuerda: { cuerda, t }
+function textoCuerda({ cuerda: c, donde }) {
+  if (esperaE) return 'Recogiendo la cuerda…';
+  if (!c.cuelga) return 'Recoger la cuerda';
+  return `${donde === 'gancho' ? 'Bajar por la cuerda' : 'Agarrarse de la cuerda'}${c.mia ? ' · mantén apretada para recogerla' : ''}`;
+}
+function recogerCuerda(c) {
+  if (!cabeEnMochila('cuerda', true)) return;
+  const hacer = () => { if (cuerdas.recoger(c)) { sfx.recoger(); agregar('cuerda', 1, true); } };
+  if (!jugador.recoger({ x: jugador.pos.x + Math.sin(jugador.yaw), z: jugador.pos.z + Math.cos(jugador.yaw) }, hacer)) return;
+}
+function usarCuerda({ cuerda: c, donde, s }) {
+  if (!c.cuelga) { recogerCuerda(c); return; }
+  const e = cuerdas.entradas(c);
+  const alSalir = (como) => {
+    if (como !== 'arriba') return;
+    const p = jugador.pos;   // llegó al borde: termina de subir y queda en suelo firme
+    if (!c.viva) return;
+    jugador.seguirGuion([null, [null, e.borde, Math.max(0.3, (e.borde.y - p.y) / CUERDA.subir)], [e.borde, e.firme, 0.7]], undefined, null, { k: 1, libre: true });
+  };
+  if (donde === 'cuerda') { const t = cuerdas.tomar(c, s); if (!jugador.colgarse(t, alSalir)) t.soltar(); return; }
+  const abajo = e.borde.clone(); abajo.y -= CUERDA_LIBRE.mano + 0.25;
+  jugador.seguirGuion([[null, e.borde, 0.7], [e.borde, abajo, 0.6]], Math.atan2(-c.dir.x, -c.dir.z), () => {
+    if (!c.viva) return;
+    const t = cuerdas.tomar(c, c.borde + 0.3); if (!jugador.colgarse(t, alSalir, true)) t.soltar();
+  });
+}
+
 function usar() {
   const it = interactuable();
   if (!it) return;
@@ -1153,6 +1230,7 @@ function usar() {
   else if (it.tipo === 'tirado') { if (cabeEnMochila(it.tirado.id, true)) jugador.recoger(it.tirado, recogerTirado); }
   else if (it.tipo === 'escalera') viajar('volcan');   // al piso 2: sales al saliente de La Caldera
   else if (it.tipo === 'subir_piso1') viajar('piso1');
+  else if (it.tipo === 'cuerda_libre') usarCuerda(it);
   else if (it.tipo === 'cuerda') {
     const r = recorridoCuerda(volcan, it.que);
     if (jugador.seguirGuion(r.tramos, r.yaw, () => hud.toast(it.que === 'bajar' ? 'Estás en la terraza: la rampa baja hacia el este.' : 'De vuelta en el saliente.', '#cfe6ff'))) {
@@ -1169,7 +1247,7 @@ function usar() {
   else if (it.tipo === 'nodo') {
     if (it.nodo.tipo === 'piedra' && !bolsa.herramientas.has('picota')) { hud.toast('La piedra no se suelta con las manos: necesitas una picota (la vende Tobías)', '#e5a33a'); return; }
     if (!cabeEnMochila(it.nodo.tipo, true)) return;   // mochila llena y es un tipo que no llevas
-    jugador.recoger(it.nodo, (n) => { const k = objetos.usarNodo(n); if (k) { agregar(n.tipo, k); sfx.recoger(); } });
+    jugador.recoger(it.nodo, (n) => { const k = objetos.usarNodo(n); if (k) { agregar(n.tipo, k); sfx.recoger(n.tipo); } });
   }
 }
 
@@ -1276,7 +1354,11 @@ addEventListener('keydown', (e) => {
   teclas.add(e.code);
   if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && !e.repeat) { const d = jugador.est.dirPedida; jugador.esquivar(d.x, d.z); }
   if (e.code === 'Space' && !e.repeat) jugador.saltar();
-  if (e.code === 'KeyE') usar();
+  if (e.code === 'KeyE') {
+    const it = interactuable();
+    if (it?.tipo !== 'cuerda_libre') usar();
+    else if (!e.repeat) { if (it.cuerda.mia && it.cuerda.cuelga && jugador.caida.enSuelo) esperaE = { cuerda: it.cuerda, t: 0 }; else usarCuerda(it); }
+  }
   if (e.code === 'KeyC') { abrirPersonaje(); return; }
   if (e.code === 'Tab') { abrirMochila(); return; }
   if (e.code === TECLA_HABILIDAD) habilidades.usar(criaturas.lista);
@@ -1296,11 +1378,13 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   if (e.code === 'Space' && modo === 'jugando') e.preventDefault();   // un botón elegido se aprieta al soltar Espacio
   teclas.delete(e.code);
+  if (e.code === 'KeyE' && esperaE) { esperaE = null; const it = modo === 'jugando' ? interactuable() : null; if (it?.tipo === 'cuerda_libre') usarCuerda(it); }
 });
-addEventListener('blur', () => { teclas.clear(); jugador?.bloquear(false); });
+addEventListener('blur', () => { esperaE = null; teclas.clear(); jugador?.bloquear(false); });
 
 // Mochila con Tab (pedido 13-12): ventana aparte; jugando solo, el mundo espera mientras está abierta (como la C).
 function abrirMochila() {
+  sfx.mochila();
   modo = 'mochila';   // antes de soltar el ratón: si no, soltarlo abre la pausa
   jugador?.bloquear(false);
   if (bloqueado()) document.exitPointerLock();
@@ -1319,6 +1403,7 @@ const entrada = () => {
   };
 };
 const quieto = { x: 0, y: 0, correr: false, criaturas: [] };
+const oido = crearOido({ sfx, oyente, bucle, cueva, isla, volcan, laberinto, criaturas });   // pasos, criaturas y sonidos del lugar
 
 // ---------- bucle ----------
 let tiempo = 0, acumDescanso = 0, proxGota = 2, relojYo = 0, relojRatas = 0;
@@ -1339,6 +1424,8 @@ function paso(dt) {
   if (mundoActivo) {
     jugador.actualizar(dt, modo === 'jugando' ? entrada() : quieto);
     remotos.actualizar(dt, (q) => zonaDe(q) === zonaActual);
+    if (zonaActual === 'volcan') cuerdas.actualizar(dt, remotos.mapa.values());
+    if (esperaE && (esperaE.t += dt) >= CUERDA_LIBRE.mantener) { const c = esperaE.cuerda; esperaE = null; if (c.viva && jugador.vivo() && !jugador.est.estado) recogerCuerda(c); }
     criaturas.actualizar(dt, [jugador, ...remotos.vivos()]);
     proyectiles.actualizar(dt);
     habilidades.actualizar(dt);
@@ -1364,7 +1451,8 @@ function paso(dt) {
     hud.estamina(jugador.est.estamina, jugador.est.estaminaMax, jugador.est.agotado);
     if (curando) { acumDescanso += dt * progreso.efectos().curacion; if (acumDescanso > 0.7) { acumDescanso = 0; jugador.est.vida = Math.min(jugador.est.vidaMax, Math.floor(jugador.est.vida) + 1); hud.vida(jugador.est.vida, jugador.est.vidaMax); } }
     const it = modo === 'jugando' ? interactuable() : null;
-    hud.aviso(it?.texto || null);
+    if (jugador.colgado) hud.aviso('<span class="tecla">W</span> sube · <span class="tecla">S</span> baja · <span class="tecla">A</span> <span class="tecla">D</span> balancean · <span class="tecla">Espacio</span> te suelta', null);
+    else hud.aviso(it?.texto || null);
     objetos.resaltar(it?.tipo === 'nodo' ? it.nodo : null, tiempo);
     proxGota -= dt;
     if (proxGota <= 0) { if (zonaActual === 'cueva' || zonaActual === 'laberinto') sfx.gota(); proxGota = 1.5 + Math.random() * 4; }
@@ -1375,7 +1463,7 @@ function paso(dt) {
       if (red.soyAnfitrion && relojRatas >= 1 / 12) { relojRatas = 0; if (remotos.cantidad()) red.enviar({ t: 'ratas', l: criaturas.foto() }); }
     }
   }
-  if (jugador) aplicarAmbiente(zonaDe(jugador.pos));
+  if (jugador) { aplicarAmbiente(zonaDe(jugador.pos)); oido.actualizar(dt, zonaActual, jugador, mundoActivo); }
   if (zonaActual === 'cueva') cueva.actualizar(tiempo, dt, jugador?.pos);
   if (zonaActual === 'volcan') volcan.actualizar(tiempo, dt, jugador ? [jugador.pos] : []);   // cascada, nubes, fumarolas y motas de luz
   if (zonaActual === 'laberinto') laberinto.actualizar(tiempo, dt, jugador ? jugador.pos : null);   // fuego y las luces que pasan a las antorchas
@@ -1447,12 +1535,13 @@ window.__juego = {
   get modo() { return modo; },
   congelar: (si) => { congelado = !!si; },
   abrirPuerta, elegirDestino, cerrarPuerta, get destinos() { return destinosAbiertos().map((d) => d.viaje); },   // la puerta de la isla
-  entrar, empezar, usar, fabricar, fabricarObjeto, usarObjeto, abrirMesa, cerrarMesa, teclas,
+  entrar, empezar, usar, fabricar, fabricarArmadura, armadura, fabricarObjeto, usarObjeto, abrirMesa, cerrarMesa, teclas,
   dar: (id, n) => agregar(id, n),
   ir: (s, dx = 0) => { jugador.saltarA(cueva.cx(s) + dx, -s); },
   mirar: (yaw, pitch) => { jugador.cam.yaw = yaw; if (pitch !== undefined) jugador.cam.pitch = pitch; },
   atacar: () => jugador.atacar(criaturas.lista),
   lanzar,   // lanzar con G (probar_lanzar.mjs)
+  cuerdas, oido,   // la cuerda con gancho (probar_cuerda.mjs) y lo que suena solo (probar_sonidos.mjs)
   bloquear: (si) => jugador.bloquear(si), abrirMochila, cerrarMochila,   // combate y mochila (probar_combate.mjs)
   mochila: mochilaUI, tirados, tirarDeMochila, recogerTirado,   // mochila en espacios (probar_mochila.mjs)
   habilidades, usarHabilidad: () => habilidades.usar(criaturas.lista),

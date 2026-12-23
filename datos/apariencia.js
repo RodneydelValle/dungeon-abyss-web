@@ -5,7 +5,8 @@
 // sus listas están en datos/protagonista.js) y el clásico (códigos «q…», el de la gente del campamento). Todos usan el
 // mismo esqueleto y las mismas animaciones.
 import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES, PEINADOS_P, EXPRESIONES, DETALLES, PIEZAS_P, protagonistaPorDefecto } from './protagonista.js';
-import { HEROE_BASE, PEINADOS_H, PIEZAS_H, heroePorDefecto, limpiarPiezas } from './heroe.js';
+import { HEROE_BASE, ROPA_BASE, LIBRES, PEINADOS_H, PIEZAS_H, CAMISAS, CHALECOS, BOXERS, heroePorDefecto, limpiarPiezas, conArmaduraH } from './heroe.js';
+import { armaduraPorId } from './armaduras.js';
 
 export const CUERPOS = {
   h: { nombre: 'Hombre', archivo: 'cuerpo_hombre' },
@@ -166,6 +167,7 @@ export const RANURAS = [
 // Prendas. pieza = final del nombre de la malla en el archivo del traje (Male_Ranger_Head_Hood → head_hood).
 // origen: 'inicio' (con lo que llegas a la isla), 'fabricar' (en la mesa, cuando exista la receta) o 'tienda'.
 // Las de 'inicio' se pueden poner desde ya; las otras se pueden PROBAR en el creador para ver cómo quedan.
+// armadura: true = no sale en el creador; se ve al fabricarla en la mesa (datos/armaduras.js).
 // tapaPiel: false = accesorio que va ENCIMA (hombrera, cinturón, muñequera…): no esconde la piel de abajo.
 // Solo tapa a medias, así que esconder la piel dejaba hoyos alrededor (hombro abierto, guata que desaparecía).
 export const PRENDAS = {
@@ -178,10 +180,10 @@ export const PRENDAS = {
   calzas_explorador: { nombre: 'Calzas de explorador', ranura: 'piernas', traje: 'explorador', pieza: 'legs', origen: 'fabricar' },
   botas_altas:       { nombre: 'Botas altas', ranura: 'pies', traje: 'explorador', pieza: 'feet_boots', origen: 'fabricar' },
   capucha:           { nombre: 'Capucha', ranura: 'cabeza', traje: 'explorador', pieza: 'head_hood', origen: 'tienda', tapaPiel: false },
-  hombreras:         { nombre: 'Hombreras', ranura: 'hombros', traje: 'explorador', pieza: 'acc_pauldron', origen: 'fabricar', tapaPiel: false },
-  munequeras:        { nombre: 'Muñequeras', ranura: 'munecas', traje: 'explorador', pieza: 'arms_bracer', origen: 'tienda', tapaPiel: false },
+  hombreras:         { armadura: true, nombre: 'Hombreras', ranura: 'hombros', traje: 'explorador', pieza: 'acc_pauldron', origen: 'fabricar', tapaPiel: false },
+  munequeras:        { armadura: true, nombre: 'Muñequeras', ranura: 'munecas', traje: 'explorador', pieza: 'arms_bracer', origen: 'tienda', tapaPiel: false },
   cinturones:        { nombre: 'Cinturones', ranura: 'cintura', traje: 'explorador', pieza: 'body_belts', origen: 'tienda', tapaPiel: false },
-  rodilleras:        { nombre: 'Rodilleras', ranura: 'rodillas', traje: 'explorador', pieza: 'feet_kneepads', origen: 'fabricar', tapaPiel: false },
+  rodilleras:        { armadura: true, nombre: 'Rodilleras', ranura: 'rodillas', traje: 'explorador', pieza: 'feet_kneepads', origen: 'fabricar', tapaPiel: false },
 };
 export const ORIGEN_TEXTO = { inicio: 'La tienes', fabricar: 'Se fabricará en la mesa', tienda: 'Tienda de cosméticos (sin stats)' };
 
@@ -199,15 +201,22 @@ export function aparienciaPorDefecto(sexo = 'h') {
 const LISTA_PRENDAS = Object.keys(PRENDAS);
 const c36 = (n) => Math.max(0, Math.min(35, n | 0)).toString(36);
 // Protagonista: a · sexo · piel · ojos · peinado · colorPelo · expresión · detalle · túnica · paño · cuero · metal · piezas (2).
-// Héroe: h · sexo (siempre h) · piel · ojos · colorPelo · túnica · paño · cuero · metal · peinado · piezas (3). Los de 9
-// caracteres son de antes de que tuviera peinados y ropa: quedan con el Rebelde y la ropa de Aventurero, como se veían.
+// Héroe: h · sexo (siempre h) · piel · ojos · colorPelo · túnica · paño · cuero · metal · peinado · piezas (3) · camisa ·
+// chaleco · bóxer. Los de 9 caracteres son de antes de que tuviera peinados y ropa: quedan con el Rebelde y la ropa de
+// Aventurero, como se veían. Los de 13 son de antes de que esas tres prendas tuvieran colores: quedan con el original.
+// Al final de los dos, solo si eligió un color propio en la paleta libre: piel (5) · ojos (5), '00000' = el de la lista.
+// La armadura (campo `armadura`, lista de ids) nunca va en el código: es de la partida, no de la apariencia.
+const libres36 = (a) => (Object.keys(LIBRES).some((k) => a[k]) ? Object.keys(LIBRES).map((k) => (a[k] ? parseInt(a[k].slice(1), 16) + 1 : 0).toString(36).padStart(5, '0')).join('') : '');
+const libresDe = (s) => (s.length === 10 ? Object.fromEntries(Object.keys(LIBRES).map((k, i) => { const n = parseInt(s.slice(i * 5, i * 5 + 5), 36); return [k, n ? `#${(n - 1).toString(16).padStart(6, '0')}` : '']; })) : {});
+const limpiarLibres = (a) => Object.fromEntries(Object.keys(LIBRES).map((k) => [k, /^#[0-9a-f]{6}$/i.test(a[k] || '') ? a[k].toLowerCase() : '']));
+export const colorPiel = (a) => a.pielLibre || PIELES_P[a.piel].color, colorOjos = (a) => a.ojosLibre || OJOS[a.ojos].color;   // héroe y Aventurero
 const bitsDe = (lista, piezas) => lista.reduce((n, x, i) => n + (piezas[x.id] ? 1 << i : 0), 0);
 const piezasDe = (lista, bits) => Object.fromEntries(lista.map((p, i) => [p.id, !!(bits & (1 << i))]));
 export function codificar(a) {
-  if (a.estilo === 'heroe') { const p = limpiar(a); return 'hh' + Object.keys(HEROE_BASE).map((k) => c36(p[k])).join('') + c36(p.peinado) + bitsDe(PIEZAS_H, p.piezas).toString(36).padStart(3, '0'); }
+  if (a.estilo === 'heroe') { const p = limpiar(a); return 'hh' + Object.keys(HEROE_BASE).map((k) => c36(p[k])).join('') + c36(p.peinado) + bitsDe(PIEZAS_H, p.piezas).toString(36).padStart(3, '0') + Object.keys(ROPA_BASE).map((k) => c36(p[k])).join('') + libres36(p); }
   if (a.estilo === 'protagonista') {
     const p = limpiar(a), bits = bitsDe(PIEZAS_P, p.piezas);
-    return 'a' + p.sexo + [p.piel, p.ojos, p.peinado, p.colorPelo, p.expresion, p.detalle, p.tunica, p.pano, p.cuero, p.metal].map(c36).join('') + bits.toString(36).padStart(2, '0');
+    return 'a' + p.sexo + [p.piel, p.ojos, p.peinado, p.colorPelo, p.expresion, p.detalle, p.tunica, p.pano, p.cuero, p.metal].map(c36).join('') + bits.toString(36).padStart(2, '0') + libres36(p);
   }
   const ropa = RANURAS.map((r) => (a.ropa?.[r.id] ? c36(LISTA_PRENDAS.indexOf(a.ropa[r.id]) + 1) : '0')).join('');
   return 'q' + (a.sexo === 'm' ? 'm' : 'h') + c36(a.piel) + c36(a.ojos) + c36(a.peinado) + c36(a.colorPelo) + c36(a.barba)
@@ -218,13 +227,13 @@ export function codificar(a) {
 export function decodificar(x) {
   if (x && typeof x === 'object') return limpiar(x);
   const s = String(x || '');
-  if (/^hh[0-9a-z]{7}([0-9a-z]{4})?$/.test(s)) {
-    const colores = Object.fromEntries(Object.keys(HEROE_BASE).map((k, i) => [k, parseInt(s[2 + i], 36)]));
-    return limpiar({ estilo: 'heroe', ...colores, ...(s.length > 9 && { peinado: parseInt(s[9], 36), piezas: piezasDe(PIEZAS_H, parseInt(s.slice(10), 36)) }) });
+  if (/^hh[0-9a-z]{7}([0-9a-z]{4}([0-9a-z]{3}([0-9a-z]{10})?)?)?$/.test(s)) {
+    const colores = (base, desde) => Object.fromEntries(Object.keys(base).map((k, i) => [k, parseInt(s[desde + i], 36)]));
+    return limpiar({ estilo: 'heroe', ...colores(HEROE_BASE, 2), ...(s.length > 9 && { peinado: parseInt(s[9], 36), piezas: piezasDe(PIEZAS_H, parseInt(s.slice(10, 13), 36)) }), ...(s.length > 13 && colores(ROPA_BASE, 13)), ...libresDe(s.slice(16)) });
   }
-  if (/^a[hm][0-9a-z]{12}$/.test(s)) {
-    const [piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal] = [...s.slice(2, 12)].map((c) => parseInt(c, 36)), bits = parseInt(s.slice(12), 36);
-    return limpiar({ estilo: 'protagonista', sexo: s[1], piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal, piezas: piezasDe(PIEZAS_P, bits) });
+  if (/^a[hm][0-9a-z]{12}([0-9a-z]{10})?$/.test(s)) {
+    const [piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal] = [...s.slice(2, 12)].map((c) => parseInt(c, 36)), bits = parseInt(s.slice(12, 14), 36);
+    return limpiar({ estilo: 'protagonista', sexo: s[1], piel, ojos, peinado, colorPelo, expresion, detalle, tunica, pano, cuero, metal, piezas: piezasDe(PIEZAS_P, bits), ...libresDe(s.slice(14)) });
   }
   if (!s.startsWith('q') || s.length < 9) return s === 'maga' ? protagonistaPorDefecto('m') : heroePorDefecto();
   const n = (i) => parseInt(s[i] || '0', 36) || 0;
@@ -236,13 +245,24 @@ export function decodificar(x) {
   return limpiar(a);
 }
 const entre = (v, n) => Math.max(0, Math.min(n - 1, v | 0));
-const LISTAS_HEROE = { piel: PIELES_P, ojos: OJOS, colorPelo: COLORES_PELO, tunica: TUNICAS, pano: PANOS, cuero: CUEROS, metal: METALES, peinado: PEINADOS_H };
-export function limpiar(a) {
-  if (a.estilo === 'heroe') { const d = heroePorDefecto(); return { ...d, ...Object.fromEntries(Object.entries(LISTAS_HEROE).map(([k, l]) => [k, entre(a[k] ?? d[k], l.length)])), piezas: limpiarPiezas(a.piezas) }; }
+const LISTAS_HEROE = { piel: PIELES_P, ojos: OJOS, colorPelo: COLORES_PELO, tunica: TUNICAS, pano: PANOS, cuero: CUEROS, metal: METALES, peinado: PEINADOS_H, colorCamisa: CAMISAS, colorChaleco: CHALECOS, colorBoxer: BOXERS };
+// La armadura fabricada, puesta sobre lo que lleva: lo usa quien dibuja el personaje (src/personaje_modular.js).
+const ARMADURA_CLASICA = { hombreras: ['hombros', 'hombreras'], brazales: ['munecas', 'munequeras'], rodilleras: ['rodillas', 'rodilleras'], peto: ['torso', 'jubon_cuero'] };
+export function conArmadura(a) {
+  const puesta = a.armadura || [];
+  if (!puesta.length) return a;
+  if (a.estilo === 'heroe') return { ...a, piezas: conArmaduraH(a.piezas, puesta) };
+  if (a.estilo === 'protagonista') return { ...a, piezas: { ...a.piezas, ...Object.fromEntries(PIEZAS_P.filter((p) => puesta.includes(p.id)).map((p) => [p.id, true])) } };   // no tiene peto propio
+  return { ...a, ropa: { ...a.ropa, ...Object.fromEntries(puesta.map((id) => ARMADURA_CLASICA[id]).filter(Boolean)) } };
+}
+export function limpiar(a) { return { ...limpiarAspecto(a), armadura: [].concat(a.armadura ?? []).filter(armaduraPorId) }; }
+function limpiarAspecto(a) {
+  if (a.estilo === 'heroe') { const d = heroePorDefecto(); return { ...d, ...Object.fromEntries(Object.entries(LISTAS_HEROE).map(([k, l]) => [k, entre(a[k] ?? d[k], l.length)])), piezas: limpiarPiezas(a.piezas), ...limpiarLibres(a) }; }
   if (a.estilo === 'protagonista') {
     const d = protagonistaPorDefecto(a.sexo === 'm' ? 'm' : 'h'), b = { ...d };
     for (const [k, l] of [['piel', PIELES_P], ['ojos', OJOS], ['peinado', PEINADOS_P], ['colorPelo', COLORES_PELO], ['expresion', EXPRESIONES], ['detalle', DETALLES], ['tunica', TUNICAS], ['pano', PANOS], ['cuero', CUEROS], ['metal', METALES]]) b[k] = entre(a[k] ?? d[k], l.length);
-    b.piezas = Object.fromEntries(PIEZAS_P.map((p) => [p.id, a.piezas?.[p.id] ?? true]));
+    b.piezas = Object.fromEntries(PIEZAS_P.map((p) => [p.id, !p.armadura && (a.piezas?.[p.id] ?? true)]));
+    Object.assign(b, limpiarLibres(a));
     return b;
   }
   const b = { ...aparienciaPorDefecto(a.sexo === 'm' ? 'm' : 'h'), ...a };

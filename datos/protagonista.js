@@ -41,14 +41,15 @@ export const EXPRESIONES = [
 export const DETALLES = [
   { nombre: 'Nada' }, { nombre: 'Cicatriz en la ceja' }, { nombre: 'Cicatriz en la mejilla' }, { nombre: 'Pecas' }, { nombre: 'Pintura de guerra' }, { nombre: 'Barba corta' }, { nombre: 'Parche' },
 ];
-// Lo que se pone y se saca. El orden es el del código guardado (un bit cada una).
+// Lo que se pone y se saca. El orden es el del código guardado (un bit cada una). armadura: no se elige, se fabrica en la
+// mesa (datos/armaduras.js).
 export const PIEZAS_P = [
-  { id: 'bufanda', nombre: 'Bufanda' }, { id: 'hombreras', nombre: 'Hombreras' }, { id: 'brazales', nombre: 'Brazales' }, { id: 'guantes', nombre: 'Guantes' },
-  { id: 'rodilleras', nombre: 'Rodilleras' }, { id: 'capa', nombre: 'Capa' }, { id: 'mochila', nombre: 'Mochila' }, { id: 'farol', nombre: 'Farol' },
+  { id: 'bufanda', nombre: 'Bufanda' }, { id: 'hombreras', nombre: 'Hombreras', armadura: true }, { id: 'brazales', nombre: 'Brazales', armadura: true }, { id: 'guantes', nombre: 'Guantes' },
+  { id: 'rodilleras', nombre: 'Rodilleras', armadura: true }, { id: 'capa', nombre: 'Capa' }, { id: 'mochila', nombre: 'Mochila' }, { id: 'farol', nombre: 'Farol' },
 ];
 export function protagonistaPorDefecto(sexo = 'h') {
   return {
     estilo: 'protagonista', sexo, piel: 1, ojos: 0, peinado: sexo === 'm' ? 5 : 0, colorPelo: 1, expresion: 5, detalle: 0,
-    tunica: 0, pano: 0, cuero: 0, metal: 0, piezas: Object.fromEntries(PIEZAS_P.map((p) => [p.id, true])),
+    tunica: 0, pano: 0, cuero: 0, metal: 0, piezas: Object.fromEntries(PIEZAS_P.map((p) => [p.id, !p.armadura])), pielLibre: '', ojosLibre: '',
   };
 }

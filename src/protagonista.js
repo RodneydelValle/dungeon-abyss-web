@@ -8,8 +8,8 @@
 // Las listas de lo que se puede elegir están en datos/protagonista.js.
 import * as THREE from 'three';
 import { azarConSemilla, lerp, limitar, suave } from './util.js';
-import { OJOS, COLORES_PELO } from '../datos/apariencia.js';
-import { PIELES_P, TUNICAS, PANOS, CUEROS, METALES, PIEZAS_P } from '../datos/protagonista.js';
+import { COLORES_PELO, colorPiel, colorOjos } from '../datos/apariencia.js';
+import { TUNICAS, PANOS, CUEROS, METALES, PIEZAS_P } from '../datos/protagonista.js';
 
 // Zonas de color. Cada triángulo lleva una; el color sale de lo elegido.
 const Z = { piel: 0, pelo: 1, tela: 2, ribete: 3, pano: 4, cuero: 5, oscuro: 6, metal: 7, hebilla: 8, saco: 9, pantalon: 10, vidrio: 11, suela: 12, bolso: 13 };
@@ -587,7 +587,7 @@ const col = new THREE.Color();
 const colorPelo = (ap) => new THREE.Color(COLORES_PELO[ap.colorPelo].color).lerp(new THREE.Color('#231819'), 0.56);   // más apagado que en el clásico: aquí no lleva textura
 function colores(ap) {
   const c = (h) => new THREE.Color(h), t = TUNICAS[ap.tunica], q = CUEROS[ap.cuero], m = METALES[ap.metal], r = [];
-  r[Z.piel] = c(PIELES_P[ap.piel].color); r[Z.pelo] = colorPelo(ap); r[Z.tela] = c(t.color); r[Z.ribete] = c(t.ribete); r[Z.pantalon] = c(t.pantalon);
+  r[Z.piel] = c(colorPiel(ap)); r[Z.pelo] = colorPelo(ap); r[Z.tela] = c(t.color); r[Z.ribete] = c(t.ribete); r[Z.pantalon] = c(t.pantalon);
   r[Z.pano] = c(PANOS[ap.pano].color); r[Z.cuero] = c(q.color); r[Z.oscuro] = c(q.oscuro); r[Z.metal] = c(m.color); r[Z.hebilla] = c(m.hebilla);
   r[Z.saco] = c('#c08f45'); r[Z.vidrio] = c('#ff9412'); r[Z.bolso] = c(q.oscuro).lerp(c('#37343f'), 0.55); r[Z.suela] = c('#2e2220');
   return r;
@@ -665,7 +665,7 @@ const mezcla = (a, b, k) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).g
 const H_OJO = 0.139, H_CEJA = 0.1765, H_BOCA = 0.0635, X_OJO = 0.0515;
 function pintarCara(g, cx, cy, ap, i) {
   const P = TAM / CARA_M, X = (m) => cx * TAM + TAM / 2 + m * P, Y = (h) => cy * TAM + TAM - (h + BASE_CARA) * P, L = (m) => m * P;
-  const mujer = ap.sexo === 'm', piel = PIELES_P[ap.piel].color, iris = OJOS[ap.ojos].color, pelo = mezcla(`#${colorPelo(ap).getHexString()}`, '#0c0707', 0.62);
+  const mujer = ap.sexo === 'm', piel = colorPiel(ap), iris = colorOjos(ap), pelo = mezcla(`#${colorPelo(ap).getHexString()}`, '#0c0707', 0.62);
   const somb = mezcla(piel, '#7a2f1c', 0.36), linea = '#1a0f10', labio = mezcla(piel, '#4a1410', 0.62), cara = CARAS[i < 6 ? i : i === CERRADOS ? ap.expresion : 3];
   g.save(); g.beginPath(); g.rect(cx * TAM, cy * TAM, TAM, TAM); g.clip();
   g.fillStyle = piel; g.fillRect(cx * TAM, cy * TAM, TAM, TAM);
@@ -742,7 +742,7 @@ function pintarCara(g, cx, cy, ap, i) {
 }
 const carasHechas = new Map();
 function texturaCara(ap) {
-  const k = [ap.sexo, ap.piel, ap.ojos, ap.colorPelo, ap.expresion, ap.detalle, ap.detalle === 4 ? ap.pano : 0, ap.peinado < 7 ? 1 : 0].join();
+  const k = [ap.sexo, colorPiel(ap), colorOjos(ap), ap.colorPelo, ap.expresion, ap.detalle, ap.detalle === 4 ? ap.pano : 0, ap.peinado < 7 ? 1 : 0].join();
   if (!carasHechas.has(k)) {
     if (carasHechas.size > 24) { const [v, t] = carasHechas.entries().next().value; void t; carasHechas.delete(v); }   // el creador prueba muchas
     const c = document.createElement('canvas'); c.width = TAM * 4; c.height = TAM * 2; const g = c.getContext('2d');
@@ -784,7 +784,7 @@ export function crearProtagonista({ modelo, huesos, reposo, sexo, guia }) {
   function verCuadro(i) { cuadro = i; cara.material.map?.offset.set((i % 4) / 4, i < 4 ? 0.5 : 0); }
   function aplicar(a) {
     ap = a;
-    const cg = JSON.stringify([a.piel, a.peinado, a.colorPelo, a.tunica, a.pano, a.cuero, a.metal, a.piezas]);
+    const cg = JSON.stringify([colorPiel(a), a.peinado, a.colorPelo, a.tunica, a.pano, a.cuero, a.metal, a.piezas]);
     if (cg !== claveG) {
       claveG = cg;
       const T = [pieza(sexo, 'base', guia, PIEZA.base), pieza(sexo, 'orejas', guia, PIEZA.orejas),
@@ -796,7 +796,7 @@ export function crearProtagonista({ modelo, huesos, reposo, sexo, guia }) {
       tris = [cuerpo, cara, pelo].reduce((q, m) => q + m.geometry.attributes.position.count, 0) / 3;
       luz.visible = !!a.piezas.farol; extra.farol.position.copy(a.piezas.mochila ? enMochila : enCinto);
     }
-    const cc = [a.piel, a.ojos, a.colorPelo, a.expresion, a.detalle, a.pano, a.peinado].join();
+    const cc = [colorPiel(a), colorOjos(a), a.colorPelo, a.expresion, a.detalle, a.pano, a.peinado].join();
     if (cc !== claveC) { claveC = cc; const m = cara.material, habia = !!m.map; m.map?.dispose(); m.map = texturaCara(a); if (!habia) m.needsUpdate = true; verCuadro(a.expresion); }
   }
 

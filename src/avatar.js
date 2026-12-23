@@ -5,6 +5,7 @@ import { copia, crearAnimador } from './recursos.js';
 import { crearHumano } from './personaje_modular.js';
 import { chispaRedonda, llamaViva } from './fuego.js';
 import { crearTrepa } from './trepa.js';
+import { decodificar } from '../datos/apariencia.js';
 
 export const PERSONAJES = {
   picaro:    { nombre: 'Capucha',    modelo: 'modelos/personajes/Rogue.glb' },
@@ -362,6 +363,9 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
   }
   function eliminar() { escena.remove(raiz); escena.remove(sombra); brasas.quitar(); }
   function mostrar(si) { raiz.visible = si; sombra.visible = si; }
+  // La armadura que lleva puesta (ids de datos/armaduras.js), encima de su ropa. Van en orden, por si cambia seguido.
+  let vistiendo = Promise.resolve();
+  function vestirArmadura(lista) { return vistiendo = vistiendo.then(() => cambiarApariencia({ ...decodificar(personaje), armadura: lista })).catch((e) => console.warn(e)); }
   // Cambia la apariencia en vivo (creador / vestidor). Si cambia el cuerpo, el esqueleto es otro: animador nuevo.
   async function cambiarApariencia(nueva) {
     if (!humano) return null;
@@ -379,6 +383,6 @@ export async function crearAvatar(escena, personaje = 'picaro', { armasPropias =
     raiz, modelo, tea, espada, arco, baston, reproducir, registro, equipar, antorcha, colocar, eliminar, mostrar, actualizar, personaje,
     puntaBaston, brasas, get accion() { return anim.actual; },
     duracion: (n) => anim.duracion(mapear(n)), nombres: () => anim.nombres(), pesos: () => anim.pesos(),
-    humano, cambiarApariencia, get mixer() { return anim.mixer; },
+    humano, cambiarApariencia, vestirArmadura, get mixer() { return anim.mixer; },
   };
 }

@@ -102,7 +102,7 @@ export async function crearObjetos(escena, cueva, op = {}) {
   // (el modelo trae la cerradura hacia +z). uso: desde dónde se abre con E (en el mundo).
   async function hacerHallazgo(p, h, padre, giro, uso) {
     const grupo = new THREE.Group();
-    grupo.position.set(p.x - padre.position.x, -padre.position.y, p.z - padre.position.z);
+    grupo.position.set(p.x - padre.position.x, (p.y ?? 0) - padre.position.y, p.z - padre.position.z);   // y: el cofre sobre una repisa
     let tapa = null;
     if (h.modelo === 'cofre') {
       const c = cofre();
@@ -120,7 +120,7 @@ export async function crearObjetos(escena, cueva, op = {}) {
     const h = HALLAZGOS[p.tipo];
     if (!h) continue;
     // Se usa desde el pasillo: un poco hacia el centro (el cofre, delante de su cerradura); el frente mira al pasillo.
-    await hacerHallazgo(p, h, escena, -p.lado * Math.PI / 2, { x: p.x - p.lado * (h.modelo === 'cofre' ? 0.95 : 0.8), z: p.z });
+    await hacerHallazgo(p, h, escena, p.y ? -0.25 * p.lado : -p.lado * Math.PI / 2, p.y ? { x: p.x - p.lado * 0.8, z: p.z + 1.3 } : { x: p.x - p.lado * (h.modelo === 'cofre' ? 0.95 : 0.8), z: p.z });
   }
   // Hallazgos de otro mundo (los cofres del laberinto, piso 3): puntos = [{ tipo, x, z, giro, uso: { x, z } }] en
   // coordenadas del mundo; cada uno va en el grupo de su mundo (grupoDe).

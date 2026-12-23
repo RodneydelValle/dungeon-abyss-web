@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { crearAvatar } from './avatar.js';
 import { PUNOS, armaPorId } from '../datos/recetas.js';
+import { bitsArmadura } from '../datos/armaduras.js';
 import { ESTAMINA } from '../datos/progreso.js';
-import { ESQUIVA, BLOQUEO, LANZAR, SALTO } from '../datos/combate.js';
+import { ESQUIVA, BLOQUEO, LANZAR, SALTO, GOLPE } from '../datos/combate.js';
+import { CUERDA, CUERDA_LIBRE } from '../datos/cuerda.js';
 import { anguloHacia, limitar } from './util.js';
 import { pasoVertical, nuevoEstadoVertical, reiniciarVertical, GRAVEDAD } from './caldera.js';
 
@@ -13,12 +15,19 @@ const VEL_CAMINAR = 2.4, VEL_CORRER = 4.8, RADIO = 0.4;   // Shift = correr
 const CON_ANDANDO = new Set(['Spellcast_Shoot']);
 const COS_BLOQUEO = Math.cos((BLOQUEO.angulo / 2) * Math.PI / 180);
 
+// Parte del recorrido (0-1) al deslizarse por la cuerda: acelera, sigue parejo y frena.
+function avanceDeslizando(u) {
+  const { partir: p, frenar: q } = CUERDA, v = 1 / (1 - (p + q) / 2);   // v = velocidad pareja, en viajes por viaje
+  return u < p ? v * u * u / (2 * p) : u < 1 - q ? v * (u - p / 2) : 1 - v * (1 - u) ** 2 / (2 * q);
+}
 export async function crearJugador(escena, cueva, camara, personaje = 'picaro') {
   const av = await crearAvatar(escena, personaje);
   const reproducir = av.reproducir;
 
   const pos = new THREE.Vector3(cueva.zonas.inicio?.x ?? cueva.cx(3), 0, cueva.zonas.inicio?.z ?? -3);
   const empuje = new THREE.Vector3();
+  const aire = new THREE.Vector3();   // velocidad en el plano mientras salta
+  let topeAire = 0;
   let yawModelo = Math.PI;
   const est = {
     vidaMax: 12, vida: 12,
@@ -28,6 +37,7 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     especial: null,   // habilidad en curso (datos/habilidades.js), o null si es el golpe normal del arma
     animAtaque: null, animEnCurso: null,   // animación del golpe en curso (y su par «_Andando» si estás caminando)
     pedirBloqueo: false, bloqueando: false, bloqueoRoto: 0, duracionHerido: 0.35,
+    pideSalto: 0, sinSuelo: 0,   // salto pedido justo antes de caer · segundos sin suelo bajo los pies
     saltando: false,   // en el aire por un salto con Espacio (no por caerse de un borde)
   };
   let arma = PUNOS;
@@ -38,7 +48,7 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   const camPos = new THREE.Vector3();
   let camLista = false;
   const callbacks = { alGolpear: null, alHerido: null, alMorir: null, alEsquivar: null, alBlandir: null, alEsquivarSolo: null, alSinEstamina: null, puedeAtacar: null,
-    alEsquivaJusta: null, alBloquear: null, alGuardiaRota: null, alCaer: null };
+    alDeslizar: null, alEsquivaJusta: null, alBloquear: null, alGuardiaRota: null, alCaer: null };
   // Piso 2 (src/caldera.js): donde el mundo tiene alturas (cueva.suelo(pos) devuelve el volcán), el jugador cae con
   // gravedad y se resbala en lo empinado. En la cueva y la isla el suelo es plano (y = 0), salvo el tope de cajas y barriles (cueva.apoyo).
   const caer = nuevoEstadoVertical();
@@ -46,6 +56,8 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   let sueloY = 0;                       // altura del suelo bajo los pies (ahí va la sombra)
   let despegue = 0;                     // altura de los pies al saltar (o al bajarse de una caja caminando)
   let guion = null;                     // recorrido guiado (la cuerda): { tramos, k, t, alTerminar }
+  let colgado = null;                   // colgado de una cuerda suelta (src/cuerdas.js): { toma, dif, peso, alSalir }
+  let encuadre = 0, yawGuion = 0;       // cámara de la cuerda (0-1) y adónde miraba en el recorrido guiado
 
   const golpeActual = () => est.especial?.arma ?? arma.arma;
   const animsArma = () => [].concat(golpeActual().anim);
@@ -60,6 +72,9 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     av.equipar(id);
     return true;
   }
+  // Armadura puesta (datos/armaduras.js): se ve en el personaje y los demás la reciben con estadoRed.
+  let armadura = 0;
+  function vestirArmadura(lista) { armadura = bitsArmadura(lista); return av.vestirArmadura(lista); }
   // Antorcha en la mano izquierda (se ve en la cueva; afuera es de día).
   let antorcha = false;
   function llevarAntorcha(si) { antorcha = !!si; av.antorcha(antorcha); }
@@ -151,10 +166,22 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   const enVentanaEsquiva = () => est.estado === 'esquiva' && est.t >= ESQUIVA.invulnerable[0] && est.t <= ESQUIVA.invulnerable[1];
   // Espacio (pedido 13-12): sube SALTO.alto m. Solo de pie, caminando o corriendo, con los pies en el suelo (sin doble
   // salto). Lo vertical lo hace actualizar(): pasoVertical en el volcán; en la cueva y la isla, y = 0 o el tope de una caja.
-  function saltar() {
-    if (!vivo() || est.estado || !caer.enSuelo || caer.deslizando) return false;
+  // También sale al final de una rodada o después de pegar, un instante después de pasarse de un borde, y si se apretó
+  // justo antes de tocar el suelo (SALTO en datos/combate.js).
+  function puedeSaltar() {
+    if (!vivo() || caer.deslizando || !(caer.enSuelo || (!est.saltando && est.sinSuelo < SALTO.borde))) return false;
+    return !est.estado || (est.estado === 'esquiva' && est.t >= ESQUIVA.salida) || (est.estado === 'ataque' && est.golpeHecho && !est.especial);
+  }
+  function saltar(guardado = false) {
+    if (colgado && guardado !== true) return saltarDeCuerda();
+    if (!puedeSaltar()) { if (guardado !== true && vivo() && est.estado !== 'cuerda' && est.estado !== 'recoger') est.pideSalto = SALTO.guardado; return false; }
+    est.pideSalto = 0;
     if (est.estamina < SALTO.estamina) { callbacks.alSinEstamina?.(); return false; }
     if (SALTO.estamina > 0) gastarEstamina(SALTO.estamina, false);
+    // Sale con más velocidad de la que traía, hacia donde va; en el aire la conserva aunque pegue.
+    topeAire = Math.max(est.estado === 'esquiva' ? VEL_CORRER * mods.velocidad : est.velocidad, VEL_CAMINAR * mods.velocidad) * SALTO.impulso;
+    aire.copy(est.dirPedida).multiplyScalar(topeAire);
+    est.estado = null; est.colaAtaque = false;
     caer.enSuelo = false; caer.vy = Math.sqrt(2 * GRAVEDAD * SALTO.alto); caer.desde = pos.y; despegue = pos.y;
     est.saltando = true; est.bloqueando = false;
     reproducir('Jump_Start', { una: true, fundido: 0.06 });
@@ -241,19 +268,54 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
 
   // La cuerda: sigue los tramos [desde, hasta, segundos] sin gravedad y de cara a `yawMirar`; al terminar queda
   // de pie donde acaba el último tramo. Mientras cuelga no ataca, no esquiva ni recoge.
-  function seguirGuion(tramos, yawMirar, alTerminar) {
+  // Bajando se desliza: parte, toma velocidad y frena al llegar (datos/cuerda.js); subiendo va mano sobre mano.
+  // op.k: empieza en ese tramo, ya con las manos en la cuerda. op.libre: la cámara no se corre sola.
+  function seguirGuion(tramos, yawMirar, alTerminar, op = {}) {
     if (!vivo() || est.estado || !tramos?.length) return false;
+    tramos[op.k ?? 0][0] = pos.clone();
     const [a,b] = tramos[1];
-    tramos[0][0] = pos.clone();
-    guion = { tramos, k: 0, t: 0, alTerminar, cima: Math.max(a.y,b.y), camInicial: cam.yaw,
-      pendiente: Math.hypot(b.x-a.x,b.z-a.z)/Math.abs(b.y-a.y), peso: 0 };
+    guion = { tramos, k: op.k ?? 0, t: 0, libre: !!op.libre, alTerminar, cima: Math.max(a.y,b.y), camInicial: cam.yaw,
+      pendiente: Math.hypot(b.x-a.x,b.z-a.z)/Math.abs(b.y-a.y), peso: 0, desliza: b.y < a.y };
     est.estado = 'cuerda'; est.t = 0; est.bloqueando = false; est.saltando = false;
     if (yawMirar !== undefined) yawModelo = yawMirar;
     reproducir('Walking_A', { fundido: 0.15 });
     return true;
   }
 
+  // Colgarse de una cuerda suelta (src/cuerdas.js → tomar): la cuerda manda dónde estás; W sube, S se desliza, A y D
+  // balancean y Espacio te suelta. alSalir(como): 'arriba' (llegó al borde), 'abajo' (pisó el suelo) o 'suelta'.
+  function colgarse(toma, alSalir, desdeGuion = false) {
+    if (!vivo() || est.estado) return false;
+    colgado = { toma, alSalir, dif: pos.clone().sub(toma.pos), peso: desdeGuion ? 1 : 0 };
+    est.estado = 'cuerda'; est.t = 0; est.bloqueando = false; est.saltando = false; est.pideSalto = 0;
+    empuje.set(0, 0, 0); reiniciarVertical(caer);
+    if (desdeGuion) cam.yaw = yawGuion;
+    reproducir('Unarmed_Idle', { fundido: 0.16 });
+    return true;
+  }
+  function dejarCuerda(como) {
+    if (!colgado) return;
+    const c = colgado; colgado = null;
+    c.toma.soltar();
+    if (est.estado === 'cuerda') est.estado = null;
+    if (como !== 'abajo') { caer.enSuelo = false; caer.vy = 0; caer.desde = pos.y; }
+    c.alSalir?.(como);
+  }
+  // Se suelta con el vuelo que traía la cuerda, un poco hacia afuera de la pared.
+  function saltarDeCuerda() {
+    if (est.estado !== 'cuerda') return false;
+    const v = colgado.toma.velocidad(), yaw = colgado.toma.yaw, S = CUERDA_LIBRE.salto;
+    dejarCuerda('suelta');
+    aire.set(v.x - Math.sin(yaw) * S.fuera, 0, v.z - Math.cos(yaw) * S.fuera);
+    topeAire = Math.max(VEL_CORRER, aire.length());
+    caer.vy = S.sube + limitar(v.y, -4, 3); est.saltando = true; est.t = 0;
+    reproducir('Jump_Start', { una: true, fundido: 0.06 });
+    callbacks.alSaltar?.();
+    return true;
+  }
+
   function revivir() {
+    dejarCuerda('suelta');
     est.vida = est.vidaMax; est.estado = null; est.t = 0; est.invulnerable = 1.5;
     est.estamina = est.estaminaMax; est.agotado = false; est.pausaEstamina = 0;
     est.bloqueando = false; est.bloqueoRoto = 0; est.saltando = false;
@@ -274,12 +336,35 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     // La guardia se sostiene solo de pie o caminando (no a mitad de un golpe, rodando ni aturdido).
     est.bloqueando = est.pedirBloqueo && vivo() && !est.estado && est.bloqueoRoto <= 0 && !est.saltando;
 
+    if (colgado && est.estado !== 'cuerda') dejarCuerda('suelta');   // se desmayó colgado: cae
+    if (colgado) {
+      const c = colgado, d = adelanteCamara();   // A y D, según mira la cámara (d gira 90° a la derecha)
+      const fin = c.toma.paso(dt, entrada.y, -d.z * entrada.x, d.x * entrada.x);
+      c.dif.multiplyScalar(Math.exp(-dt * 11)); c.peso = Math.min(1, c.peso + dt * 6);
+      pos.copy(c.toma.pos).add(c.dif);
+      yawModelo += anguloHacia(yawModelo, c.toma.yaw) * Math.min(1, dt * 14);
+      if (c.toma.post.desliza) callbacks.alDeslizar?.(Math.min(1, c.toma.vel / CUERDA.bajar));
+      est.velocidad = 0; est.dirPedida.set(0, 0, 0);
+      reproducir('Unarmed_Idle', { fundido: 0.16 });
+      recargarEstamina(dt);
+      if (fin) dejarCuerda(fin);
+      if (fin === 'abajo') pos.y = Math.max(pos.y, cueva.suelo?.(pos)?.altura(pos.x, pos.z) ?? pos.y);
+      sueloY = cueva.suelo?.(pos)?.altura(pos.x, pos.z) ?? 0;
+      av.colocar(pos, yawModelo, true, sueloY);
+      av.actualizar(dt, posturaCuerda());
+      return;
+    }
     if (est.estado === 'cuerda' && guion) {
       // Colgado de la cuerda: avanza por los tramos (sin gravedad ni choques) y al final queda de pie.
       const [a, b, dur] = guion.tramos[guion.k];
       guion.t += dt / dur;
       const u = Math.min(1, guion.t);
-      if (guion.k === 1) {
+      if (guion.k === 1 && guion.desliza) {
+        pos.lerpVectors(a, b, avanceDeslizando(u));
+        reproducir('Unarmed_Idle', { fundido: 0.16 });
+        guion.peso = 1;
+        callbacks.alDeslizar?.(Math.min(1, u / CUERDA.partir, (1 - u) / CUERDA.frenar));
+      } else if (guion.k === 1) {
         // Un pequeño impulso por cada agarre, sin cambiar la duración del viaje.
         const fase = u * Math.abs(b.y-a.y) * 4 * Math.PI;
         pos.lerpVectors(a,b,u - 0.32*Math.sin(fase)/(Math.abs(b.y-a.y)*4*Math.PI));
@@ -323,7 +408,7 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
           reproducir(quiere, { una: true, fundido: 0.12, velocidad: d / dur, tiempo: frac * d });
           est.animEnCurso = quiere;
         }
-      } else vel = mueve ? VEL_CAMINAR * 0.3 : 0;
+      } else vel = mueve ? VEL_CAMINAR * mods.velocidad * GOLPE.velocidad : 0;
       if (est.t >= golpeActual().cadencia) {
         if (est.colaAtaque) { est.estado = null; atacar(entrada.criaturas); }
         else if (mueve || est.t >= dur) { est.estado = null; }
@@ -361,8 +446,14 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     if (!gasto && vivo()) recargarEstamina(dt);
     if (est.bloqueando) yawModelo += anguloHacia(yawModelo, Math.atan2(f.x, f.z)) * Math.min(1, dt * 12);   // la guardia mira adonde mira la cámara
     else if (mueve && vel > 0 && est.estado !== 'ataque') yawModelo += anguloHacia(yawModelo, Math.atan2(dir.x, dir.z)) * Math.min(1, dt * 12);
+    if (est.saltando) {
+      if (est.estado === 'herido' || !vivo()) aire.multiplyScalar(Math.exp(-dt * 7));
+      else if (mueve) { tmp.copy(dir).multiplyScalar(topeAire).sub(aire); aire.addScaledVector(tmp, Math.min(1, SALTO.control * dt / (tmp.length() || 1))); }
+      else aire.multiplyScalar(Math.exp(-dt * 1.5));
+      pos.addScaledVector(aire, dt);
+      vel = Math.min(vel, topeAire);
+    } else pos.addScaledVector(dir, vel * dt);
     est.velocidad = vel;
-    pos.addScaledVector(dir, vel * dt);
     pos.addScaledVector(empuje, dt);
     empuje.multiplyScalar(Math.exp(-dt * 8));
     cueva.limitarPos(pos, RADIO, previo);
@@ -385,6 +476,8 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
       }
     }
     if (est.saltando && caer.enSuelo) est.saltando = false;
+    est.sinSuelo = caer.enSuelo ? 0 : est.sinSuelo + dt;
+    if (est.pideSalto > 0) { est.pideSalto -= dt; if (caer.enSuelo) saltar(true); }
     // La sombra va en el suelo de abajo (la arena, la caja o la ladera del volcán), no a la altura de los pies.
     sueloY = suelo ? suelo.altura(pos.x, pos.z) : (cueva.apoyo?.(pos, 0.02) ?? 0);
 
@@ -401,16 +494,19 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   function actualizarCamara(dt) {
     // Encuadre de tres cuartos. El ratón sigue libre y se recupera la vista al soltar.
     let yaw = cam.yaw, mezcla = 0;
-    if (guion && est.estado === 'cuerda') {
+    if (guion && !guion.libre && est.estado === 'cuerda') {
       const atras = yawModelo + Math.PI;
       const lado = anguloHacia(atras,guion.camInicial) > 0 ? 1 : -1;
       mezcla = guion.k === 1 ? 1 : THREE.MathUtils.smoothstep(guion.k === 0 ? guion.t : 1-guion.t,0,1);
       yaw += mezcla * anguloHacia(guion.camInicial,atras + lado*1.12);
+      yawGuion = yaw;
     }
+    // En la cuerda suelta la cámara es libre: solo cambia de a poco el encuadre.
+    encuadre = guion && !guion.libre ? mezcla : encuadre + ((colgado ? 1 : 0) - encuadre) * (1 - Math.exp(-dt * 6));
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const hombro = 0.55*(1-mezcla), distancia = cam.dist-1.25*mezcla;
-    objetivo.set(pos.x + rx*hombro, pos.y + 1.5-0.48*mezcla, pos.z + rz*hombro);
-    const pitch = cam.pitch-0.17*mezcla;
+    const hombro = 0.55*(1-encuadre), distancia = cam.dist-(colgado || guion?.libre ? 0.5 : 1.25)*encuadre;
+    objetivo.set(pos.x + rx*hombro, pos.y + 1.5-0.48*encuadre, pos.z + rz*hombro);
+    const pitch = cam.pitch-0.17*encuadre;
     deseada.set(objetivo.x - rz*distancia*Math.cos(pitch), objetivo.y + distancia*Math.sin(pitch), objetivo.z + rx*distancia*Math.cos(pitch));
     cueva.limitarCamara(deseada, objetivo);   // objetivo = la cabeza: en el volcán, la cámara no se mete en la roca
     if (!camLista) { camPos.copy(deseada); camLista = true; }
@@ -421,6 +517,7 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
 
   // Teletransporte (entrar o salir de la mazmorra): la cámara salta con el jugador en vez de cruzar el mapa.
   function saltarA(x, z, yawCamara) {
+    dejarCuerda('suelta');
     const s = cueva.suelo?.({ x, y: 0, z });
     pos.set(x, s ? s.altura(x, z) : 0, z);   // parado en el suelo: viajar no cuenta como caída
     guion = null; reiniciarVertical(caer); est.saltando = false;
@@ -430,15 +527,16 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
   }
 
   function posturaCuerda() {
+    if (colgado) { const p = colgado.toma.post; return { resto: p.resto, pendiente: +p.pendiente.toFixed(3), lado: +p.lado.toFixed(3), peso: colgado.peso, desliza: p.desliza, c: p.c, s: p.s }; }
     if (!guion || est.estado !== 'cuerda') return null;
     const resto = guion.cima-pos.y;
-    return { resto, pendiente: guion.pendiente, peso: guion.peso };
+    return { resto: +resto.toFixed(3), pendiente: guion.pendiente, peso: guion.peso, desliza: guion.desliza ? 1 : 0 };
   }
 
   // Lo que se manda a los demás jugadores ~15 veces por segundo.
   function estadoRed() {
     const g = av.registro;
-    return { t: 'yo', cuerda: posturaCuerda() ?? undefined, x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +yawModelo.toFixed(2), anim: g.anim, n: g.n, una: g.una, vel: g.vel, arma: arma.id, luz: antorcha ? 1 : 0, vida: +est.vida.toFixed(1), max: est.vidaMax, muerto: !vivo() };
+    return { t: 'yo', armadura: armadura || undefined, cuerda: posturaCuerda() ?? undefined, x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2), yaw: +yawModelo.toFixed(2), anim: g.anim, n: g.n, una: g.una, vel: g.vel, arma: arma.id, luz: antorcha ? 1 : 0, vida: +est.vida.toFixed(1), max: est.vidaMax, muerto: !vivo() };
   }
 
   return {
@@ -446,8 +544,8 @@ export async function crearJugador(escena, cueva, camara, personaje = 'picaro') 
     get arma() { return arma; },
     get yaw() { return yawModelo; },
     get antorcha() { return antorcha; },
-    vivo, equipar, llevarAntorcha, atacar, esquivar, saltar, bloquear, recoger, recibirDano, revivir, actualizar, moverCamaraRaton, actualizarCamara, estadoRed,
-    enVentanaEsquiva, recibirCaida, recibirFuego, seguirGuion,
+    vivo, equipar, vestirArmadura, llevarAntorcha, atacar, esquivar, saltar, bloquear, recoger, recibirDano, revivir, actualizar, moverCamaraRaton, actualizarCamara, estadoRed,
+    enVentanaEsquiva, recibirCaida, recibirFuego, seguirGuion, colgarse, get colgado() { return colgado?.toma ?? null; },
     get sueloY() { return sueloY; },   // altura del suelo bajo los pies (la sombra; las pruebas)
     get caida() { return caer; },
     animaciones: () => av.nombres(),

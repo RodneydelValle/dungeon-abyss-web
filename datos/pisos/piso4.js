@@ -30,7 +30,7 @@ export default {
   ambiente: { niebla: '#08111c', densidad: 0.0052, exposicion: 1.3, fondo: '#03060a' },
 
   // SUPUESTO del salto (el juego todavía no salta; lo hará jugador.js con Espacio): con gravedad 22, un salto de
-  // 1,2 m dura ~0,66 s en el plano (≈3,2 m corriendo, 1,6 caminando). Los números de «rutas» (más abajo) se
+  // 1,2 m dura ~0,66 s en el plano (≈3,2 m corriendo, 1,6 caminando; desde el 22-12 el salto llega más lejos, ~5 y 2,5 m: SALTO.impulso en datos/combate.js). Los números de «rutas» (más abajo) se
   // eligieron a mano para este salto: NO se recalculan solos. Si el salto cambia, ajustar «rutas» y los rangos de
   // herramientas/probar_abismo.mjs juntos. Subir del suelo al último sombrero pide ~1,31 m: con más salto que eso,
   // las rutas también se suben.

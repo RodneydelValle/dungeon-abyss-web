@@ -14,7 +14,7 @@ export default {
   nivel: 5,   // las criaturas de este piso dejan de dar experiencia cuando llegas a este nivel
   descripcion: 'Túneles de roca que se abren en tres pasillos. Huele a humedad, a ratas y a murciélago.',
   semilla: 1207,
-  colores: { roca: '#6a5f78', rocaOscura: '#342f58', suelo: '#73664a', niebla: '#14142e', ambiente: '#8f8cc4' },
+  colores: { roca: '#6a5f78', rocaOscura: '#342f58', suelo: '#73664a', niebla: '#151a30', ambiente: '#a6a4c6' },
   tramos: [
     { tipo: 'campamento', largo: 9, ancho: 7, alto: 5 },   // la boca: zona segura, se sale a la playa
     { tipo: 'tunel', largo: 14, ancho: 5, alto: 4.2 },
@@ -57,7 +57,7 @@ export default {
   ],
   // Cofres y flechas de madera clavadas en la roca (datos/hallazgos.js): se ubican después del decorado, con su propio azar.
   hallazgos: [
-    { tipo: 'cofre', tramo: 2, cantidad: 1 },                // en el cruce
+    { tipo: 'cofre', tramo: 2, cantidad: 1, lugar: { s: 33.3, dx: 5.0, y: 0.72, lado: 1 } },   // en el cruce, sobre su repisa junto a la cascada
     { tipo: 'cofre', tramo: 3, pasillo: 0, cantidad: 1 },    // en el pasillo mezclado
     { tipo: 'cofre', tramo: 4, cantidad: 1 },                // donde se juntan
     { tipo: 'flechas_muro', tramo: 1, cantidad: 1 },
@@ -70,6 +70,34 @@ export default {
   },
   // La escalera lleva al piso 2 «La Caldera» (main.js → viajar('volcan')). El aviso ya no se muestra.
   siguiente: { nombre: 'piso 2 · La Caldera', aviso: 'Abajo se abre La Caldera: la boca de un volcán dormido, con cielo, lagos y bosque.' },
+  // La primera cueva como la imagen del dueño (22-12): lo dibuja src/mina.js. s = metros de recorrido, dx = metros desde el
+  // centro (positivo a la derecha). Todo esto es vista, salvo los postes y las rocas grandes, que chocan.
+  mina: {
+    semilla: 2912,
+    colores: {
+      roca: '#544f63', rocaClara: '#777186', rocaOscura: '#383344', rocaCafe: '#5d4a46', noche: '#2b3050',
+      suelo: '#735644', sueloClaro: '#84654d', sueloOscuro: '#5f473b', musgo: '#6a8a2e', musgoClaro: '#86a53a', musgoOscuro: '#4c6a2a',
+      estalactita: '#87748a', estalactitaOscura: '#584c62', madera: '#8a5638', maderaOscura: '#5c3a2c', raiz: '#5f4a32',
+      cobre: '#cf6240', cobreClaro: '#ee9068', cobreOscuro: '#9c4430', hongo: '#e2762f', hongoClaro: '#f3a054', tallo: '#dcc6b4', laminas: '#f0d0a8',
+      hoja: '#7fa33a', agua: '#25828f', aguaClara: '#3fa6b2', aguaOscura: '#1b6876', espuma: '#cfe9f2', cielo: '#a8cdea', rayo: '#7f9fce',
+    },
+    fuego: '#ff8a3a',
+    penumbra: { arriba: [0.21, 0.22, 0.32], abajo: [0.13, 0.11, 0.15], clave: [0.21, 0.21, 0.27], dir: [-0.35, 0.55, 0.75] },
+    puntas: 34, matas: 90, piedritas: 60,
+    marcos: [{ s: 9.4, ancho: 4.4, h: 3.1, tea: 1 }, { s: 22.8, ancho: 4.6, h: 3.1, roto: true }, { s: 87.8, ancho: 4.6, h: 3.1, tea: -1 }],
+    // Rocas altas a la izquierda del cruce, con vetas de cobre: [x, z, radio, alto, veta, musgo] desde (s, dx).
+    grupos: [{ s: 26.4, dx: -6.7, rocas: [[-0.6, -0.7, 1.25, 3.4, 0.5], [0.5, 0.75, 0.95, 2.1, 0.36], [-0.9, 1.5, 0.9, 1.3, 0, 1]] }],
+    ruedas: [{ s: 27.9, dx: -5.5, r: 0.72, giro: 0.5 }],
+    hongos: [[25.6, -5.0, 0.55], [25.9, -4.65, 0.36]],   // naranjos, al pie de esas rocas: [s, dx, alto]
+    rayo: { s: 32.4, dx: 0.6, r: 1.35, cae: { dx: -1.3, dz: 2.4 } },
+    // El arroyo del cruce: [s, dx, medio ancho]. Baja de la cascada y se pierde entre las rocas de la entrada.
+    arroyo: {
+      puntos: [[31.5, 7.2, 1.0], [30.4, 5.4, 1.15], [28.7, 4.0, 1.15], [26.6, 3.9, 1.05], [25.2, 5.4, 1.0], [24.9, 8.6, 1.1]],
+      cascada: { s: 31.5, dx: 8.1, lado: 1, alto: 3.3, ancho: 1.5 },
+      piedras: [[29.9, 4.7, 0.46], [28.3, 4.3, 0.5], [28.0, 3.3, 0.44]],
+    },
+    repisas: [{ s: 33.3, dx: 5.0, r: 1.15, y: 0.7 }],
+  },
   // Donde la cueva se abre hacia la gran caverna (pedido 22-12). Es solo vista: no cambia por dónde se camina.
   // ventanas: [desde, hasta] en metros de recorrido; ahí falta la pared derecha y medio techo.
   // pilares: rocas que suben desde el fondo (x, z del mundo; y = alto de su meseta, el suelo de la cueva es 0) y lo que
@@ -77,9 +105,9 @@ export default {
   // fondo (0 = derecha, 1,57 = al fondo del todo), desde y hasta = alturas.
   caverna: {
     semilla: 2212,
-    ventanas: [[0.2, 32], [77, 86.5]],
+    ventanas: [[77, 86.5]],
     abierto: { niebla: '#4c68c4', densidad: 0.0085, ambiente: 1.3 },
-    cerrado: { niebla: '#14142e', densidad: 0.034, ambiente: 1 },
+    cerrado: { niebla: '#151a30', densidad: 0.026, ambiente: 1 },
     centro: { x: 10, z: -48 }, radio: { x: 95, z: 105 }, techo: 48, fondo: -42,
     colores: {
       roca: '#6b5a92', rocaAzul: '#3f5c9c', musgo: '#6f7a3a', musgoClaro: '#b0a848', piedra: '#7d7a9a',
@@ -108,7 +136,7 @@ export default {
       { angulo: 0.08, ancho: 10, desde: 40, hasta: -38 }, { angulo: -0.35, ancho: 8, desde: 36, hasta: -38 },
     ],
     relleno: 16, estalactitas: 90, bruma: 70, motas: 420, pasto: 1500,
-    estandartes: [{ s: 9.5 }, { s: 21 }, { s: 82 }],
+    estandartes: [{ s: 82 }],
     luzAntorcha: { color: '#ff9a48', fuerza: 20, alcance: 11, cuantas: 3 },
   },
 };

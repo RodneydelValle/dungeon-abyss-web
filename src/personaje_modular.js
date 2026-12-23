@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { cargar } from './recursos.js';
 import { clone as clonarConEsqueleto } from 'three/addons/utils/SkeletonUtils.js';
-import { CUERPOS, PIELES, OJOS, PEINADOS, COLORES_PELO, BARBAS, CEJAS, cejasPara, ROSTROS, BRILLO_OJOS, PRENDAS, TRAJES, decodificar } from '../datos/apariencia.js';
+import { CUERPOS, PIELES, OJOS, PEINADOS, COLORES_PELO, BARBAS, CEJAS, cejasPara, ROSTROS, BRILLO_OJOS, PRENDAS, TRAJES, decodificar, conArmadura } from '../datos/apariencia.js';
 import { ponerRostro, armarPeinado } from './cabeza.js';
 import { crearProtagonista } from './protagonista.js';
 import { crearHeroe, ponerMedidas, prepararHeroe } from './heroe.js';
@@ -473,7 +473,7 @@ export async function crearHumano(apariencia) {
 
   // Aplica la apariencia: colores, pelo y ropa. Cambiar de sexo rearma el esqueleto (el creador lo hace en vivo).
   async function aplicar(nueva) {
-    const a = decodificar(nueva);
+    const a = conArmadura(decodificar(nueva));
     const esHeroe = a.estilo === 'heroe';
     if (esHeroe) await prepararHeroe();
     if (!esqueleto || a.sexo !== ap.sexo || esHeroe !== (ap.estilo === 'heroe')) { ap = a; d = await prepararSexo(a.sexo); armar(); }

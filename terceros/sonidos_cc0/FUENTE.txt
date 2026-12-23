@@ -1,0 +1,13 @@
+Grabaciones reales, todas CC0 1.0 (dominio público: se pueden vender y no obligan a nombrar). Bajadas el 22-12-2026 de
+Freesound, buscadas con Openverse (filtro de licencia CC0). Se recortan con herramientas/sonidos/grabados.py.
+archivo | título original | autor | licencia | página
+goblin_death.mp3 | Goblin Death.wav | spookymodem | CC0 1.0 | https://freesound.org/people/spookymodem/sounds/249813
+goblin_scream.mp3 | Goblin Scream | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/442816
+goblin_creature.mp3 | Goblin Creature 1_5 | Joao_Janz | CC0 1.0 | https://freesound.org/people/Joao_Janz/sounds/482342
+rabbit_growls.mp3 | Rabbit snarls and growls | kessir | CC0 1.0 | https://freesound.org/people/kessir/sounds/372076
+rabbit_oinks.mp3 | Rabbit oinks and squeaks | kessir | CC0 1.0 | https://freesound.org/people/kessir/sounds/372075
+wolf_growl.mp3 | 30-wolfGrowling.wav | cazadordoblekatana | CC0 1.0 | https://freesound.org/people/cazadordoblekatana/sounds/429123
+dog_growl.mp3 | dogGrowlingSnarlingGrumbling.flac | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/122183
+footsteps_sand.mp3 | Footsteps on sand.wav | Daphne_in_Wonderland | CC0 1.0 | https://freesound.org/people/Daphne_in_Wonderland/sounds/383490
+gravel_l.mp3 | FX_003_footstep_gravel_l.wav | d00121058 | CC0 1.0 | https://freesound.org/people/d00121058/sounds/390758
+gravel_r.mp3 | FX_004_footstep_gravel_r.wav | d00121058 | CC0 1.0 | https://freesound.org/people/d00121058/sounds/390757

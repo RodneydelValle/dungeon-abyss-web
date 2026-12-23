@@ -7,7 +7,7 @@ import { hongo, matriz as M } from './malla.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export function decorarCornisa(ac, rng, { datos, tonos: T, cx, hw, L, apertura, bordeTecho, libre }) {
+export function decorarCornisa(ac, rng, { datos, tonos: T, cx, hw, L, apertura, bordeTecho, libre, soloAbierto = false }) {
   const entre = (a, b) => a + (b - a) * rng();
   const C = Object.fromEntries(Object.entries(datos.colores).map(([k, v]) => [k, new THREE.Color(v)]));
   const cc = new THREE.Color(), fuegos = [], luces = [], antorchas = [], copas = [];   // copas: sombreros que la cámara tiene que esquivar
@@ -75,7 +75,7 @@ export function decorarCornisa(ac, rng, { datos, tonos: T, cx, hw, L, apertura, 
   // ---------- pasto en matas ----------
   for (let k = 0; k < datos.pasto; k++) {
     const s = entre(0.8, L - 1), ap = apertura(s);
-    if (rng() > 0.25 + ap * 0.75) continue;
+    if (rng() > 0.25 + ap * 0.75 || (soloAbierto && ap < 0.05)) continue;
     const lado = rng() < (ap > 0.5 ? 0.62 : 0.5) ? 1 : -1, u = 1 - rng() ** 2 * 0.75;   // más contra las orillas que al medio
     const x = cx(s) + lado * (hw(s) * u + (lado > 0 ? ap * entre(0, 1.5) : -0.15)), z = -s, t = entre(0.13, 0.36) * (0.7 + ap * 0.4);
     if (ruido3(x * 0.5, 2, z * 0.5) < -0.25) continue;
@@ -91,7 +91,7 @@ export function decorarCornisa(ac, rng, { datos, tonos: T, cx, hw, L, apertura, 
   for (let s = 5, lado = -1; s < L - 4; s += entre(1.6, 3.2), lado = -lado) {
     const ap = apertura(s), afuera = lado > 0 && ap > 0.4, ancho = hw(s);
     const x = cx(s) + lado * (ancho + (afuera ? entre(1.0, 1.5) : -0.05)), z = -s;
-    if (!afuera && !libre(x, z, 0.9)) continue;
+    if ((soloAbierto && ap < 0.05) || (!afuera && !libre(x, z, 0.9))) continue;
     const alto = afuera ? entre(0.7, 1.7) : ancho > 5 ? entre(1.8, 3.9) : entre(0.7, 1.15), r = alto * entre(0.3, 0.42), tono = T[nombres[Math.floor(rng() * 2.6)]];
     const dx = -lado * r * (afuera ? -0.2 : 0.55);
     if (!afuera && ancho > 5) copas.push({ x: x + dx, z, r: r * 1.1 + 0.35, y0: alto - r * 0.9, y1: alto + 0.3 });

@@ -2,6 +2,7 @@
 // Usa el mismo gesto de ataque que el arco (jugador.atacar con un «especial»): apunta solo a la criatura que miras,
 // la animación se ve en los demás y a mitad del gesto sale de la mano (soltar). Vuela en arco; si pega, quita vida
 // según el peso. Pegue o no, queda en el suelo y se recoge solo al pasar (main.js, caeAlSuelo).
+// La cuerda con gancho también sale con G, pero no pega: se clava (alLanzarCuerda → src/cuerdas.js).
 import { MATERIALES } from '../datos/materiales.js';
 import { LANZAR_OBJETO as L } from '../datos/lanzar.js';
 import { limitar } from './util.js';
@@ -10,8 +11,8 @@ export const lanzable = (id) => (MATERIALES[id]?.peso ?? 0) > 0;
 export const alcanceDe = (id) => +limitar(L.alcanceBase / Math.sqrt(MATERIALES[id].peso), L.alcanceMin, L.alcanceMax).toFixed(1);
 
 // jugador: () => el jugador local. alCambio: el inventario cambió (repintar la mochila y guardar).
-// dondeNo(pos): el aviso si ahí no se puede lanzar (la isla; lo lanzado tiene que poder caer en la roca de la cueva), o null.
-export function crearLanzar({ jugador, inventario, criaturas, proyectiles, red, hud, sfx, dondeNo, alCambio }) {
+// dondeNo(pos, id): el aviso si ahí no se puede lanzar (la isla; lo lanzado tiene que poder caer en la roca de la cueva), o null.
+export function crearLanzar({ jugador, inventario, criaturas, proyectiles, red, hud, sfx, dondeNo, alCambio, alLanzarCuerda }) {
   let marcado = null;   // null = la piedra de siempre
   const quedan = (id) => (inventario[id] || 0) > 0;
   const nombre = (id) => MATERIALES[id].nombre.toLowerCase();
@@ -42,11 +43,11 @@ export function crearLanzar({ jugador, inventario, criaturas, proyectiles, red, 
   function lanzar() {
     const j = jugador();
     if (!j?.vivo()) return false;
-    const no = dondeNo(j.pos);
-    if (no) { hud.toast(no, '#e5a33a'); return false; }
     const id = queLanza();
+    const no = dondeNo(j.pos, id);
+    if (no) { hud.toast(no, '#e5a33a'); return false; }
     if (!id) { hud.toast('No tienes nada para lanzar: junta piedras o marca un material en la mochila (Tab)', '#e5a33a'); return false; }
-    return j.atacar(criaturas.lista, especialDe(id));
+    return j.atacar(id === 'cuerda' ? [] : criaturas.lista, especialDe(id));   // la cuerda no apunta a nadie: va derecho a donde miras
   }
 
   // A mitad del gesto (jugador.callbacks.alGolpear con especial.lanzar): sale de la mano.
@@ -56,6 +57,7 @@ export function crearLanzar({ jugador, inventario, criaturas, proyectiles, red, 
     inventario[id]--;
     if (id === marcado && !quedan(id)) { marcado = null; hud.toast(`Se acabó: ${nombre(id)}. G vuelve a lanzar piedras`, '#d8c6a4'); }
     alCambio();
+    if (id === 'cuerda') { sfx.lanzar?.(); alLanzarCuerda?.(pos, yaw); return; }
     // Sin blanco cae al suelo a su alcance: se le restan los 40 cm de la mano y los ~30 cm que avanza al bajar a ras.
     let dx = Math.sin(yaw), dz = Math.cos(yaw), dist = Math.max(1, arma.alcance - 0.7), yBlanco = 0.2;
     if (objetivo?.viva()) {

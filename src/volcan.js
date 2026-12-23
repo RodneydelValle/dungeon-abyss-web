@@ -1055,6 +1055,7 @@ export async function crearVolcan(escena, datos) {
     pendienteLocal, PIE_MAX,
     cuerda: { arriba: zonas.cuerdaArriba, abajo: zonas.cuerdaAbajo, borde: W(lx, S.alto, lz), largo: S.alto - T.alto, desvio: Math.hypot(fx-lx, fz-lz) },
     nivelAgua: AG + O.y,
+    cascada: { x: cbx + O.x, y: AG + O.y, z: cbz + O.z },   // el pie de la cascada, para oírla (src/oido.js)
     ambiente: datos.ambiente,
     escalaParticulas: escalaPx,   // = alto de la ventana / (2·tan(fov/2)); el que dibuja lo ajusta al cambiar el tamaño
     cuenta: { arboles: arboles.length, especies: Object.fromEntries(Object.entries(porEspecie).map(([k, v]) => [k, v.length])) },

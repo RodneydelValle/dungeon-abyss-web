@@ -65,6 +65,8 @@ export const RECETAS_OBJETOS = [
     desc: 'Se machaca la flor con el hongo y se cuela. Cura de una vez.' },
   { id: 'venda', ingredientes: { piel: 1 }, cantidad: 1,
     desc: 'Una tira de piel de rata limpia. Cura de a poco: úsala antes de que la pelea se ponga fea.' },
+  { id: 'cuerda', ingredientes: { cola: 4, colmillo: 3 }, cantidad: 1,
+    desc: 'Colas trenzadas y tres colmillos amarrados de gancho. Doce metros: se lanza con G hacia un borde y se recoge.' },
   { id: 'flecha_madera', ingredientes: { raiz: 1 }, cantidad: 5,
     desc: 'Una raíz recta da cinco astas aguzadas. Se rompen más que las de piedra, pero salen gratis.' },
   { id: 'flecha_pluma', ingredientes: { madera: 1, pluma: 1 }, cantidad: 3,

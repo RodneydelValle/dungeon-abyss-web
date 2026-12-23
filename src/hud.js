@@ -2,6 +2,7 @@
 import { leerPerfil, guardarPerfil as guardar } from './perfil.js';
 import { MATERIALES } from '../datos/materiales.js';
 import { PUNOS, RECETAS, ARMAS, armaPorId, durabilidadDe, RECETAS_OBJETOS } from '../datos/recetas.js';
+import { ARMADURAS } from '../datos/armaduras.js';
 import { HERRAMIENTAS } from '../datos/tienda.js';
 import { STATS, STAT_MAX } from '../datos/progreso.js';
 
@@ -62,11 +63,11 @@ export function crearHud(piso) {
     }).join('');
   }
 
-  function aviso(texto) {
+  function aviso(texto, tecla = 'E') {
     if (texto === ultimoAviso) return;
     ultimoAviso = texto;
     const el = $('aviso');
-    el.innerHTML = texto ? `<span class="tecla">E</span> ${texto}` : '';
+    el.innerHTML = texto ? `${tecla ? `<span class="tecla">${tecla}</span> ` : ''}${texto}` : '';
     el.classList.toggle('visible', !!texto);
   }
 
@@ -86,12 +87,12 @@ export function crearHud(piso) {
     el.classList.remove('activo'); void el.offsetWidth; el.classList.add('activo');
   }
 
-  // Mesa de trabajo. c = { inv, desbloqueadas, estado, martillo(), alFabricar(id), alFabricarObjeto(id), alAfilar(id), alCerrar() }
+  // Mesa de trabajo. c = { inv, desbloqueadas, estado, armadura: { hechas, puestas }, martillo(), alArmadura(id), alFabricar(id), alFabricarObjeto(id), alAfilar(id), alCerrar() }
   function abrirMesa(c) {
     const panel = $('panel-mesa');
     const pintar = () => {
       const martillo = c.martillo();
-      $('mesa-nota').innerHTML = martillo ? '' : '🔨 Sin martillo no puedes fabricar armas ni afilar (la poción y la venda sí). Tobías vende uno en su puesto (10 monedas).';
+      $('mesa-nota').innerHTML = martillo ? '' : '🔨 Sin martillo no puedes fabricar armas ni armadura, ni afilar (la poción y la venda sí). Tobías vende uno en su puesto (10 monedas).';
       const tarjetas = RECETAS.map((r) => {
         const tiene = c.desbloqueadas.has(r.id);
         const alcanza = Object.entries(r.ingredientes).every(([m, n]) => (c.inv[m] || 0) >= n);
@@ -109,6 +110,18 @@ export function crearHud(piso) {
           <button data-fab="${r.id}" ${tiene || (martillo && alcanza) ? '' : 'disabled'}>${boton}</button>
         </div>`;
       });
+      // Armadura: se hace una vez; después el botón la saca y la vuelve a poner.
+      for (const r of ARMADURAS) {
+        const tiene = c.armadura.hechas.has(r.id), puesta = c.armadura.puestas.has(r.id), alcanza = Object.entries(r.ingredientes).every(([m, n]) => (c.inv[m] || 0) >= n);
+        const ing = Object.entries(r.ingredientes).map(([m, n]) => `<li class="${(c.inv[m] || 0) >= n ? 'ok' : 'falta'}">${MATERIALES[m].icono} ${MATERIALES[m].nombre} <b>${c.inv[m] || 0}/${n}</b></li>`).join('');
+        tarjetas.push(`<div class="receta ${tiene ? 'hecha' : ''}">
+          <h3>${r.nombre}</h3>
+          <p>${r.desc}</p>
+          <div class="stats">Armadura · frena ${Math.round(r.protege * 100)} % del daño${tiene ? puesta ? ' · la llevas puesta' : ' · guardada' : ''}</div>
+          ${tiene ? '' : `<ul>${ing}</ul>`}
+          <button data-arm="${r.id}" ${tiene || (martillo && alcanza) ? '' : 'disabled'}>${tiene ? (puesta ? 'Sacármela' : 'Ponérmela') : !martillo ? 'Necesitas martillo' : alcanza ? 'Fabricar' : 'Faltan materiales'}</button>
+        </div>`);
+      }
       // Objetos (pociones, vendas, flechas de madera): no piden martillo; se pueden hacer varios.
       for (const r of RECETAS_OBJETOS) {
         const m = MATERIALES[r.id], alcanza = Object.entries(r.ingredientes).every(([q, n]) => (c.inv[q] || 0) >= n);
@@ -138,6 +151,7 @@ export function crearHud(piso) {
         </div>`);
       $('mesa-recetas').innerHTML = tarjetas.join('');
       $('mesa-recetas').querySelectorAll('button[data-fab]').forEach((b) => { b.onclick = () => { c.alFabricar(b.dataset.fab); pintar(); }; });
+      $('mesa-recetas').querySelectorAll('button[data-arm]').forEach((b) => { b.onclick = () => { c.alArmadura(b.dataset.arm); pintar(); }; });
       $('mesa-recetas').querySelectorAll('button[data-obj]').forEach((b) => { b.onclick = () => { c.alFabricarObjeto(b.dataset.obj); pintar(); }; });
       $('mesa-recetas').querySelectorAll('button[data-afilar]').forEach((b) => { b.onclick = () => { c.alAfilar(b.dataset.afilar); pintar(); }; });
     };

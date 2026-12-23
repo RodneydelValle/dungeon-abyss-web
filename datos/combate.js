@@ -22,7 +22,14 @@ export const ESQUIVA = {
 export const SALTO = {
   alto: 1.2,                      // metros que sube (con la gravedad del juego, 22 m/s², está ~0,66 s en el aire)
   estamina: 5,                    // lo que gasta cada salto (la esquiva gasta 15)
+  // Más lejos y con más control (pedido del dueño, 22-12), sin subir más: corriendo cruza ~5 m (antes 3,2) y caminando ~2,5.
+  impulso: 1.6,                   // × la velocidad que traías al saltar
+  control: 14,                    // m/s² con que se corrige la dirección en el aire
+  borde: 0.1,                     // segundos en que todavía se puede saltar después de pasarse de un borde
+  guardado: 0.14,                 // si aprietas Espacio este tanto antes de tocar el suelo, salta apenas cae
 };
+// Cuánto se avanza (× la velocidad de caminar) mientras se da un golpe con un arma de mano (antes 0,3: se sentía clavado).
+export const GOLPE = { velocidad: 0.55 };
 
 // Bloqueo: mantener el clic derecho con cualquier arma (también a puño limpio). Solo frena lo que viene de frente.
 // Cuánto frena cada arma está en datos/recetas.js (campo `bloqueo`: 0,5 = la mitad del daño).

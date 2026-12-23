@@ -76,6 +76,14 @@ const FORMAS = {
     ];
   },
   // Raíz: una rama gruesa con dos brotes y unos pelos.
+  // La cuerda con gancho: el rollo acostado y los tres colmillos amarrados encima.
+  cuerda(c) {
+    const m = mat(c, { rugosidad: 1 }), hueso = mat('#efe6cf', { rugosidad: 0.45 }), piezas = [];
+    for (let k = 0; k < 4; k++) piezas.push(malla(new THREE.TorusGeometry(0.17 - (k % 2) * 0.02, 0.026, 5, 14), m, [(k % 2) * 0.01, 0.026 + k * 0.042, 0], [Math.PI / 2, 0, k * 0.4]));
+    piezas.push(malla(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 6), m, [0, 0.19, 0.02], [Math.PI / 2, 0, 0]));
+    for (const a of [-0.9, 0, 0.9]) piezas.push(malla(tubo([[0, 0.19, 0.06], [Math.sin(a) * 0.08, 0.2, 0.16], [Math.sin(a) * 0.17, 0.17, 0.14], [Math.sin(a) * 0.21, 0.12, 0.07]], 0.016, 5), hueso));
+    return piezas;
+  },
   raiz(c) {
     const m = mat(c, { rugosidad: 1 });
     return [

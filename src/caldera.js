@@ -6,6 +6,7 @@
 // Se portó del visor (src/vista_volcan.js: paso, usarCuerda y aterrizar), con los mismos números.
 import * as THREE from 'three';
 import { CAIDA } from '../datos/muerte.js';
+import { CUERDA } from '../datos/cuerda.js';
 import { SEPARACION } from './trepa.js';
 
 export const GRAVEDAD = 22;        // m/s², la misma del visor
@@ -59,7 +60,7 @@ export const danoPorCaida = (metros) => (metros <= CAIDA.segura ? 0 : +((metros 
 // Donde termina la cuerda hay que quedar en suelo firme. Al subir, la estaca (que choca) empujaba al personaje hacia
 // el borde, donde la grilla del suelo es tan empinada que se resbalaba y volvía a caer. Desde p se avanza hacia
 // (dx, dz) hasta un punto lejos de la estaca y con suelo parejo alrededor (también a 0,9 m).
-function firme(volcan, p, dx, dz) {
+export function firme(volcan, p, dx, dz) {
   const O = volcan.O;
   const parejo = (x, z) => volcan.pendienteLocal(x - O.x, z - O.z) < volcan.PIE_MAX * 0.7;
   const libre = (x, z) => !volcan.obstaculos.some((o) => Math.hypot(x - O.x - o.x, z - O.z - o.z) < o.r + 0.6);
@@ -85,8 +86,8 @@ export function recorridoCuerda(volcan, que) {
   const C = new THREE.Vector3(cuerda.borde.x + ux*separacion, cuerda.abajo.y, cuerda.borde.z + uz*separacion);
   const D = firme(volcan, new THREE.Vector3(cuerda.abajo.x, cuerda.abajo.y, cuerda.abajo.z), ux, uz);         // abajo: hacia el centro
   const tramos = que === 'bajar'
-    ? [[A, B, 0.7], [B, C, cuerda.largo / 2.6], [C, D, 0.6]]
-    : [[D, C, 0.6], [C, B, cuerda.largo / 1.8], [B, A, 0.7]];
+    ? [[A, B, 0.7], [B, C, cuerda.largo / CUERDA.bajar / (1 - (CUERDA.partir + CUERDA.frenar) / 2)], [C, D, 0.6]]
+    : [[D, C, 0.6], [C, B, cuerda.largo / CUERDA.subir], [B, A, 0.7]];
   return { tramos, yaw: Math.atan2(-hx, -hz) };
 }
 

@@ -35,7 +35,10 @@ export function crearTrepa(raiz, humano) {
     for (const [h,q] of base) h.quaternion.copy(q);
     base.clear();
   }
-  function aplicar({ peso, resto, pendiente }) {
+  // desliza: baja apretando la cuerda con las dos manos y los pies. Si no, sube mano sobre mano con el cuerpo colgando:
+  // cada tirón lo ladea y las piernas sueltas se balancean con retraso (pedido del dueño, 22-12).
+  // lado: cuánto se inclina la cuerda hacia la derecha del que cuelga (la que se balancea, src/cuerdas.js).
+  function aplicar({ peso, resto, pendiente, desliza, lado: ladea = 0 }) {
     if (!peso) return;
     const giro = rotacion(raiz);
     const mundo = (x,y,z) => raiz.localToWorld(new V(x,y,z));
@@ -46,6 +49,12 @@ export function crearTrepa(raiz, humano) {
     if (espalda && salida>0) {
       base.set(espalda,espalda.quaternion.clone());
       const inclinar = new Q().setFromAxisAngle(vector(1,0,0),salida*0.67);
+      espalda.quaternion.copy(rotacion(espalda.parent).invert().multiply(inclinar).multiply(rotacion(espalda)));
+    }
+    const vaiven = Math.sin(resto*Math.PI*2), ladeo = (desliza ? 0 : vaiven*zona*(1-salida)) - ladea*3;
+    if (espalda && ladeo) {
+      if (!base.has(espalda)) base.set(espalda,espalda.quaternion.clone());
+      const inclinar = new Q().setFromAxisAngle(vector(0,0,1),ladeo*0.13);
       espalda.quaternion.copy(rotacion(espalda.parent).invert().multiply(inclinar).multiply(rotacion(espalda)));
     }
     // Cada medio metro cambia la mano de apoyo. En la mitad de apoyo la
@@ -59,19 +68,21 @@ export function crearTrepa(raiz, humano) {
       }
       const fase = THREE.MathUtils.euclideanModulo(-resto + (s>0?0.5:0),1);
       const soltar = THREE.MathUtils.smoothstep(fase,0.5,1);
-      const paso = 0.25-fase+soltar;
-      const arco = Math.sin(soltar*Math.PI);
-      const alto = Math.max(0.7,Math.min(1.46+paso*zona, resto+0.12));
+      const paso = desliza ? (s>0 ? -0.22 : 0.02) : (0.25-fase+soltar)*1.1;
+      const arco = desliza ? 0 : Math.sin(soltar*Math.PI);
+      const alto = Math.max(0.7,Math.min((desliza ? 1.58 : 1.5)+paso*zona, resto+0.12));
       const slot = s<0 ? humano.slots.der : humano.slots.izq;
       // Ejes de la ranura: dedos hacia delante e índice arriba.
       const q = giro.clone().multiply(new Q().setFromAxisAngle(new V(0,1,0),-Math.PI/2))
         .multiply(slot.quaternion.clone().invert());
       const palma = slot.position.clone().multiply(mano.getWorldScale(new V())).applyQuaternion(q);
-      const agarre = mundo(s*(0.024+0.085*arco+0.12*salida),alto,SEPARACION+alto*pendiente-0.085*arco+0.14*salida);
+      const agarre = mundo(s*(0.024+0.085*arco+0.12*salida)+ladea*(alto-1.5),alto,SEPARACION+alto*pendiente-0.085*arco+0.14*salida);
       doblar(mano,agarre.sub(palma),vector(s*0.78,-1,-0.38),q);
-      const bota = mundo(s*(0.083+0.035*arco),0.35-0.19*Math.cos(fase*Math.PI*2),0.19-0.095*arco);
+      const balanceo = Math.sin((resto-0.16)*Math.PI*2)*s;   // un poco después que los brazos
+      const bota = desliza ? mundo(s*0.05-1.2*ladea,0.24+(s>0?0.07:0),SEPARACION-0.05+0.24*pendiente)
+        : mundo(s*0.1+0.05*vaiven-1.35*ladea,0.1+0.07*Math.abs(balanceo)+(s>0?0.05:0),0.02+0.15*balanceo);
       if (s>0) bota.lerp(mundo(0.15,resto+0.12,0.49),1-THREE.MathUtils.smoothstep(resto,0.4,0.93));
-      doblar(pie,bota,vector(s*0.58,0,1),rotacion(pie));
+      doblar(pie,bota,desliza ? vector(s*0.95,0,0.75) : vector(s*0.3,0,1),rotacion(pie));
     }
     for (const [h,q] of base) h.quaternion.slerp(q,1-peso);
   }
